@@ -6,7 +6,7 @@ This module defines :class:`MultiplexSeries`.
 import ibis
 from ibis import _
 
-from .networkx import to_MultiDiGraph
+from .networkx import to_DiGraph
 from .relationtypes import default_relationtypes
 from .tables import read_series_tables, save_multiplexseries
 from .to_csr_matrix import (
@@ -233,7 +233,7 @@ class MultiplexSeries:
 
     def to_networkx(
         self, periods: list[int] | None = None
-    ) -> Iterator[tuple[nx.MultiDiGraph, int]]:
+    ) -> Iterator[tuple[nx.DiGraph, int]]:
         """
         Make an untyped NetworkX graph for each period.
 
@@ -247,7 +247,7 @@ class MultiplexSeries:
             - periods: the periods to make a graph for. If ``None``, all periods.
 
         Yields:
-            - Tuple of ``(graph, period)``. The graph is a ``networkx.MultiDiGraph`` with the
+            - Tuple of ``(graph, period)``. The graph is a ``networkx.DiGraph`` with the
               vertices of all periods. The nodes are positions, not vertex ids; use
               ``vertex_index`` to look up the ids.
 
@@ -262,7 +262,7 @@ class MultiplexSeries:
 
         for period in periods:
             E_y = self.edges.filter(_.period == period)
-            yield to_MultiDiGraph(E_y, self.vertex_ids), period
+            yield to_DiGraph(E_y, self.vertex_ids), period
 
     def to_typed_networkx(
         self, periods: list[int] | None = None

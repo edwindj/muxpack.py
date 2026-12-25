@@ -8,7 +8,7 @@ from ibis import _
 
 from .check import check_edges, check_vertices
 from pathlib import Path
-from .networkx import to_MultiDiGraph, to_typed_MultiDiGraph
+from .networkx import to_DiGraph, to_MultiDiGraph
 from .relationtypes import read_relationtypes
 from .tables import save_multiplex
 from .to_csr_matrix import (
@@ -300,7 +300,7 @@ class Multiplex:
             .order_by(keys)
         )
 
-    def to_networkx(self) -> nx.MultiDiGraph:
+    def to_networkx(self) -> nx.DiGraph:
         """
         Make an untyped NetworkX graph.
 
@@ -311,7 +311,7 @@ class Multiplex:
         The graph is completely in memory.
 
         Returns:
-            - ``networkx.MultiDiGraph``. The nodes are positions, not vertex ids; use
+            - ``networkx.DiGraph``. The nodes are positions, not vertex ids; use
               ``vertex_index`` to look up the ids.
 
         Example:
@@ -327,7 +327,7 @@ class Multiplex:
             >>> sorted(graph.edges())
             [(1, 2), (2, 1), (2, 3), (3, 2)]
         """
-        return to_MultiDiGraph(self.edges, self._vertices_or_derived())
+        return to_DiGraph(self.edges, self._vertices_or_derived())
 
     def to_typed_networkx(self) -> nx.MultiDiGraph:
         """
@@ -352,7 +352,7 @@ class Multiplex:
             1 2 family 2
             1 2 household 3
         """
-        return to_typed_MultiDiGraph(self.edges, self._vertices_or_derived())
+        return to_MultiDiGraph(self.edges, self._vertices_or_derived())
 
     def save(self, dir: Path | str, overwrite: bool = False, **kw_args) -> None:
         """

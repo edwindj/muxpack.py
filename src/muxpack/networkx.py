@@ -8,32 +8,32 @@ import ibis
 from .to_csr_matrix import to_csr_matrix
 
 
-def to_MultiDiGraph(edges: ibis.Table, vertices: ibis.Table) -> nx.MultiDiGraph:
+def to_DiGraph(edges: ibis.Table, vertices: ibis.Table) -> nx.DiGraph:
     """
     Make an untyped NetworkX graph from tables.
 
     All edges from one vertex to another are merged into one, without layer and relationtype. Use
-    ``to_typed_MultiDiGraph`` to keep them.
+    ``to_MultiDiGraph`` to keep them.
 
     Args:
         - edges: table with the columns ``src`` and ``dst``.
         - vertices: table with the column ``id``. Edges with other vertices are left out.
 
     Returns:
-        - ``networkx.MultiDiGraph``. The nodes are the positions from ``vertex_index(vertices)``, not
+        - ``networkx.DiGraph``. The nodes are the positions from ``vertex_index(vertices)``, not
           vertex ids.
 
     Example:
-        >>> from muxpack.networkx import to_MultiDiGraph
-        >>> sorted(to_MultiDiGraph(m.edges, m.vertices).edges())
+        >>> from muxpack.networkx import to_DiGraph
+        >>> sorted(to_DiGraph(m.edges, m.vertices).edges())
         [(0, 1), (1, 0), (1, 2), (2, 1)]
     """
     csr = to_csr_matrix(edges, vertices)
-    mdg = nx.MultiDiGraph(csr)
-    return mdg
+    dg = nx.DiGraph(csr)
+    return dg
 
 
-def to_typed_MultiDiGraph(edges: ibis.Table, vertices: ibis.Table) -> nx.MultiDiGraph:
+def to_MultiDiGraph(edges: ibis.Table, vertices: ibis.Table) -> nx.MultiDiGraph:
     """
     Make a NetworkX graph from tables that keeps all information.
 
@@ -47,8 +47,8 @@ def to_typed_MultiDiGraph(edges: ibis.Table, vertices: ibis.Table) -> nx.MultiDi
         - ``networkx.MultiDiGraph`` with vertex ids as nodes.
 
     Example:
-        >>> from muxpack.networkx import to_typed_MultiDiGraph
-        >>> graph = to_typed_MultiDiGraph(m.edges, m.vertices)
+        >>> from muxpack.networkx import to_MultiDiGraph
+        >>> graph = to_MultiDiGraph(m.edges, m.vertices)
         >>> graph.number_of_edges(1, 2)
         2
     """

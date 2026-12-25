@@ -1,4 +1,5 @@
 import ibis
+import networkx as nx
 import pytest
 import tempfile
 import os
@@ -116,18 +117,19 @@ def test_update_vertices_from_edges():
     assert ids == [1, 2, 3, 4]
 
 
-def test_to_networkx_returns_multidigraph():
+def test_to_networkx_merges_edges_into_digraph():
     edges = ibis.memtable(
         {
-            "src": [1, 2],
-            "dst": [2, 3],
-            "layer": ["A", "B"],
-            "relationtype": [1, 2],
+            "src": [1, 1, 2],
+            "dst": [2, 2, 3],
+            "layer": ["A", "B", "B"],
+            "relationtype": [1, 2, 2],
         }
     )
     vertices = ibis.memtable({"id": [1, 2, 3]})
     m = Multiplex(edges=edges, vertices=vertices)
 
     g = m.to_networkx()
+    assert type(g) is nx.DiGraph
     assert g.number_of_nodes() == 3
     assert g.number_of_edges() == 2

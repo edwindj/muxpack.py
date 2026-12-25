@@ -22,6 +22,13 @@ saving, and documents every method. Read the points in bold before upgrading.
   `overwrite=True` to replace the network. **Scripts that save to the same directory more
   than once need this argument.** It applies to `Multiplex`, `MultiplexSeries`, `Bipartite`,
   `collapse_to` and the `save_*` functions.
+- `to_networkx()` returns a `networkx.DiGraph` instead of a `MultiDiGraph`. The nodes and edges
+  are the same, and more NetworkX functions work, such as `average_clustering`. **Code that uses
+  edge keys must change**: `graph[u][v]` now gives the attributes directly, and
+  `graph.edges(keys=True)` does not work.
+- `muxpack.networkx.to_MultiDiGraph` is now called `to_DiGraph`. **The name `to_MultiDiGraph` has
+  a new meaning**: a graph with vertex ids as nodes, that keeps every edge with its layer and
+  relationtype.
 - Saving a network without edges raises a `ValueError`.
 - `save` writes ids, periods and relationtypes as 32-bit integers, and `weight` as a floating
   point number, as the MuxPack specification requires. **Numbers above 2,147,483,647 can no
