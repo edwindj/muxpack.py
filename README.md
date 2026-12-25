@@ -25,3 +25,7 @@ uv run sphinx-build -b html docs docs/_build/html
 ```
 
 The generated HTML is available in `docs/_build/html/index.html`.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

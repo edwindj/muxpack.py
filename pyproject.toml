@@ -3,6 +3,8 @@ name = "muxpack"
 version = "1.0.0"
 description = "Tools to handle multiplex network data more easily"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
