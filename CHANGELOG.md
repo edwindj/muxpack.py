@@ -1,0 +1,48 @@
+# Changelog
+
+## 1.0.1 (2026-12-25)
+
+This release fixes several crashes in version 1.0.0. Upgrading is recommended.
+
+### Fixed
+
+- Installing from source failed, with both uv and pip.
+- Saving failed in new installations, because the current version of ibis (12.0.0) does not
+  fully work with DuckDB 2. Muxpack now requires a DuckDB version below 2.
+- Networks opened with `read_multiplexseries` or `read_muxpack_json` could not be converted
+  to matrices or graphs ("Multiple backends found").
+- Edges with a `weight` column were rejected with a `ParseError`. Wrong column types gave
+  the same error, instead of a clear message.
+- `Multiplex.to_csr_matrix(use_weight=...)` crashed or ignored the weights.
+- `add_filter` crashed when filtering on more than one layer. An empty list of
+  relationtypes now keeps the whole layer, as documented.
+- Networks without a vertices table crashed when converted or printed. The vertices are now
+  derived from the edges.
+- Saving a `Multiplex` with a `period`, but without a `period` column, crashed. The column is
+  now added.
+- `read_multiplexseries` ignored damaged vertices and relationtypes files. It now reports
+  them, and raises `FileNotFoundError` if the directory does not exist.
+- The JSON readers give a clear error if there are no layers or no matching periods.
+- `muxpack --version` printed the help text.
+
+### Changed
+
+- The rows and columns of matrices from a `MultiplexSeries` and from `muxpack.to_csr_matrix`
+  are now always in order of vertex id. Before, the order could differ between calls. The
+  same holds for the nodes of NetworkX graphs.
+- `MultiplexSeries.vertex_ids` is now always derived from `vertices` or `edges`, and can no
+  longer be assigned.
+- Installing the package no longer copies example data into the Python environment. The
+  synthetic example data is now in `example/data` in the repository.
+
+### Added
+
+- `use_weight` for `Multiplex.to_csr_matrices`, `MultiplexSeries.to_csr_matrices` and
+  `muxpack.to_csr_matrix`.
+- An introduction notebook, also shown in the documentation.
+- The MIT license.
+
+## 1.0.0 (2026-11-10)
+
+See the [commit history](https://codeberg.org/CBS-Networktools/muxpack.py/commits/branch/main)
+for this and earlier versions.

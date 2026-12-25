@@ -1,6 +1,6 @@
 [project]
 name = "muxpack"
-version = "1.0.0"
+version = "1.0.1"
 description = "Tools to handle multiplex network data more easily"
 readme = "README.md"
 license = "MIT"
@@ -18,6 +18,8 @@ authors = [
 ]
 requires-python = ">=3.11"
 dependencies = [
+    # ibis 12.0.0 does not work with duckdb 2: it uses fetch_record_batch
+    "duckdb<2",
     "ibis-framework[duckdb]>=12.0.0",
     "networkx>=3.5",
     "scipy>=1.17.1",
@@ -27,6 +29,7 @@ dependencies = [
 Homepage = "https://codeberg.org/CBS-Networktools/muxpack.py"
 Documentation = "https://muxpack.readthedocs.io"
 Repository = "https://codeberg.org/CBS-Networktools/muxpack.py"
+Changelog = "https://codeberg.org/CBS-Networktools/muxpack.py/src/branch/main/CHANGELOG.md"
 "Bug Tracker" = "https://codeberg.org/CBS-Networktools/muxpack.py/issues"
 
 [project.scripts]

@@ -77,7 +77,7 @@ It causes two separate failures:
 | `uv sync` in a clean clone (3.11, 3.13, 3.14) | fails: `No such file or directory` | `data/` is git-ignored, so it is absent |
 | `pip install .` (3.11, 3.13), even with `data/` | fails: `TOMLDecodeError` at line 52 | an inline table over several lines is not valid TOML 1.0 |
 | `pytest` with this file (3.11) | fails before running tests | same TOML error |
-| `pip install muxpack` from PyPI (3.13) | works | the wheel is already built |
+| `pip install muxpack` from PyPI (3.13) | installs, but saving fails | it installs DuckDB 2, which ibis 12.0.0 does not fully support; 1.0.1 requires `duckdb<2` |
 
 It works on a maintainer's machine because `data/` exists there and uv accepts the
 newer TOML syntax. CI starts from a clean clone, so its install step should fail too.
