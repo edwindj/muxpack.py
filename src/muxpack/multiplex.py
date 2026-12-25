@@ -9,10 +9,12 @@ import ibis
 from .check import check_edges, check_vertices
 from pathlib import Path
 from . import io
+from .networkx import to_MultiDiGraph, to_typed_MultiDiGraph
 from .to_csr_matrix import (
     idx_to_csr_matrix,
     resolve_weight,
     to_row_col_idx,
+    vertex_index,
     vertex_ids_from_edges,
 )
 import logging
@@ -76,6 +78,24 @@ class Multiplex:
             return vertex_ids_from_edges(self.edges)
         return self.vertices
 
+    def vertex_index(self) -> ibis.Table:
+        """
+        Show which vertex belongs to which row and column of the matrices.
+        The nodes of ``to_networkx`` have the same numbers.
+        The numbers only apply to this network: they can differ from those of the
+        ``MultiplexSeries`` it was taken from.
+
+        Returns:
+            - Table with columns ``id`` (vertex id) and ``idx`` (position, starting at 0),
+              sorted by ``id``.
+
+        Example::
+
+            index = m.vertex_index().to_pandas()
+            index.id[5]  # the vertex id of row 5
+        """
+        return vertex_index(self._vertices_or_derived())
+
     def layers(self) -> list[str]:
         """
         Get the list of layers present in the multiplex.
@@ -109,7 +129,8 @@ class Multiplex:
 
         Returns:
             - Sparse matrix of shape ``(n_vertices, n_vertices)``: boolean, or
-              ``float64`` if weights are used.
+              ``float64`` if weights are used. Use ``vertex_index`` to look up which
+              vertex a row or column belongs to.
 
         Raises:
             - ValueError: if the weight column does not exist.
@@ -142,6 +163,7 @@ class Multiplex:
         Returns:
             - Dictionary mapping layer name to a sparse matrix of shape
               ``(n_vertices, n_vertices)``: boolean, or ``float64`` if weights are used.
+              All matrices have the same rows and columns, see ``vertex_index``.
 
         Raises:
             - ValueError: if the weight column does not exist.
@@ -182,14 +204,34 @@ class Multiplex:
 
     def to_networkx(self) -> nx.MultiDiGraph:
         """
-        Convert the multiplex to a NetworkX MultiDiGraph.
+        Convert the multiplex to an untyped NetworkX graph.
+        This is a projection: layers and relationtypes are dropped, and all edges from one
+        vertex to another are merged into one. Use ``to_typed_networkx`` to keep them.
 
         Returns:
-            - NetworkX MultiDiGraph built from the CSR matrix representation of the edges.
+            - NetworkX MultiDiGraph. The nodes are positions, not vertex ids; use
+              ``vertex_index`` to look up the ids.
         """
-        from .networkx import to_MultiDiGraph
-
         return to_MultiDiGraph(self.edges, self._vertices_or_derived())
+
+    def to_typed_networkx(self) -> nx.MultiDiGraph:
+        """
+        Convert the multiplex to a NetworkX graph that keeps layers and relationtypes.
+        Every row in ``edges`` becomes a separate edge, so two vertices can be linked by
+        several edges. This takes more memory than ``to_networkx``.
+
+        Returns:
+            - NetworkX MultiDiGraph with vertex ids as nodes. Edges have the attributes
+              ``layer``, ``relationtype`` and any other columns of ``edges``, such as
+              ``weight``. Nodes have the other columns of ``vertices`` as attributes.
+
+        Example::
+
+            g = m.to_typed_networkx()
+            for src, dst, attributes in g.edges(data=True):
+                print(src, dst, attributes["layer"])
+        """
+        return to_typed_MultiDiGraph(self.edges, self._vertices_or_derived())
 
     def save(self, dir: Path | str, overwrite: bool = False, **kw_args) -> None:
         """

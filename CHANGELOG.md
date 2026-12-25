@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- `vertex_index()` for `Multiplex` and `MultiplexSeries`: shows which vertex belongs to which
+  row and column of a matrix.
+- `to_typed_networkx()` for `Multiplex` and `MultiplexSeries`: a graph with vertex ids as
+  nodes, that keeps every edge with its layer, relationtype and other columns.
+
 ### Changed
 
 - `save` no longer writes over an existing network, but raises a `FileExistsError`. Use
@@ -9,11 +16,17 @@
   than once need this argument.** It applies to `Multiplex`, `MultiplexSeries`, `Bipartite`,
   `collapse_to` and the `save_*` functions.
 - Saving a network without edges raises a `ValueError`.
+- The rows and columns of matrices from a `Multiplex` are now in order of vertex id, as they
+  already were for a `MultiplexSeries`. Before, they followed the order of the `vertices`
+  table.
 
 ### Fixed
 
 - Replacing a network now removes periods, layers and relationtypes that are no longer in
   the data. Before, these reappeared when the network was read again.
+- The matrix positions and the NetworkX nodes of a `Multiplex` could differ from each other.
+- A vertex that occurs more than once in the `vertices` of a `Multiplex` no longer gets
+  several rows in the matrix.
 - If saving fails, the existing network stays intact. This also makes it safe to save a
   network to the directory it was read from.
 

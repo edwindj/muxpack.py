@@ -4,9 +4,8 @@ Written on 2026-12-25 for the maintainers, based on commit `baded47`.
 Ideas that are not planned yet are in [TODO.md](TODO.md).
 
 **Status (2026-12-25):** phases 1 and 2 are done, except for the open points in 1.4. The
-descriptions below show the situation before those fixes. From 3.1, matrices of a series
-and `muxpack.to_csr_matrix` now have a fixed order by vertex id; `vertex_index()` is still
-to do. Part of the phase 5 cleanup was done along the way. Phases 3 and 4 are open.
+descriptions below show the situation before those fixes. From phase 3,
+3.1 to 3.3 are done. Still open: 3.4, 3.5, phase 4 and the rest of phase 5.
 
 ## Summary
 
@@ -195,7 +194,7 @@ not require that column.
 
 ## Phase 3: correct and predictable results
 
-### 3.1 Stable, traceable matrix indices [ordering tried]
+### 3.1 Stable, traceable matrix indices (done)
 
 Row numbers are assigned without an ordering. In a test with 300,000 vertices the same
 input gave different matrices between calls. Users also have no way to find out which
@@ -207,7 +206,7 @@ vertex a row belongs to.
 while `get_multiplex(p)` uses only those of period `p` (1,500 versus 1,234 in the
 example data).
 
-### 3.2 A second NetworkX conversion that keeps types
+### 3.2 A second NetworkX conversion that keeps types (done)
 
 `to_networkx` is a projection by design: it merges all layers and relationtypes into one
 untyped graph, with at most one edge per direction between two vertices. Its output stays
@@ -217,7 +216,7 @@ of this, so document:
 - that layers, relationtypes and parallel edges are merged
 - that nodes are matrix positions `0..n-1`, which `vertex_index()` maps to vertex ids
 
-**Add** `to_typed_networkx()` (working name) to `Multiplex` and `MultiplexSeries`, for
+**Add** `to_typed_networkx()` to `Multiplex` and `MultiplexSeries`, for
 users who need the full multigraph. It is built from the edges table: vertex ids as nodes,
 one edge per row, with `layer`, `relationtype` and `weight` as edge attributes and extra
 vertex columns as node attributes.
@@ -297,8 +296,8 @@ The tables give the core message for each method, describing behaviour after pha
 | `collapse_to` | Does the same and writes the result to disk |
 | `to_csr_matrices` | Yields one adjacency matrix per period; all share the same vertex index |
 | `to_networkx` | Yields one untyped graph per period, with layers and relationtypes merged; needs memory, so filter first |
-| `to_typed_networkx` (new) | Yields one multigraph per period that keeps layer and relationtype on each edge |
-| `vertex_index` (new) | Shows which matrix row belongs to which vertex |
+| `to_typed_networkx` | Yields one multigraph per period that keeps layer and relationtype on each edge |
+| `vertex_index` | Shows which matrix row belongs to which vertex |
 | `update_vertices` | Rebuilds the vertices from the edges; isolated vertices and extra columns are lost |
 | `update_relationtypes` | Builds a table of relationtypes with labels such as `family_306` |
 | `save` | Writes the series, applies pending filters, and then continues from the saved files |
@@ -316,8 +315,8 @@ The tables give the core message for each method, describing behaviour after pha
 | `to_csr_matrix` | One adjacency matrix with all layers merged; how weights work |
 | `to_csr_matrices` | One matrix per layer, as a dictionary; all are held in memory |
 | `to_networkx` | An untyped graph: layers and relationtypes merged, nodes are matrix positions |
-| `to_typed_networkx` (new) | A multigraph with vertex ids as nodes, and layer and relationtype on each edge |
-| `vertex_index` (new) | Shows which matrix row belongs to which vertex |
+| `to_typed_networkx` | A multigraph with vertex ids as nodes, and layer and relationtype on each edge |
+| `vertex_index` | Shows which matrix row belongs to which vertex |
 | `update_vertices` | Rebuilds the vertices from the edges |
 | `save` | Writes this one network; how the layout differs from that of a series |
 

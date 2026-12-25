@@ -86,6 +86,56 @@ You can also iterate all available multiplexes:
 		 print(period, m)
 
 
+Convert to matrices
+^^^^^^^^^^^^^^^^^^^
+
+:meth:`muxpack.MultiplexSeries.to_csr_matrices` makes a sparse matrix for each period.
+:meth:`muxpack.MultiplexSeries.vertex_index` shows which vertex belongs to which row and
+column.
+
+.. code-block:: python
+
+	index = ms.vertex_index().to_pandas()
+
+	for matrix, period in ms.to_csr_matrices():
+		 outdegree = matrix.sum(axis=1)
+		 print(period, "vertex", index.id[0], "has outdegree", outdegree[0, 0])
+
+
+Convert to NetworkX graphs
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+There are two conversions, for a ``Multiplex`` as well as a ``MultiplexSeries``:
+
+.. list-table::
+   :header-rows: 1
+
+   * -
+     - ``to_networkx``
+     - ``to_typed_networkx``
+   * - Edges
+     - At most one from a vertex to another, layers are merged
+     - One for each row in ``edges``
+   * - Edge attributes
+     - None of the network
+     - ``layer``, ``relationtype`` and other columns
+   * - Nodes
+     - Positions, see ``vertex_index``
+     - Vertex ids, with the columns of ``vertices`` as attributes
+   * - Use it for
+     - The structure of the network, such as components
+     - Questions about kinds of relations
+
+.. code-block:: python
+
+	g = ms.get_multiplex(2020).to_typed_networkx()
+
+	for src, dst, attributes in g.edges(data=True):
+		 print(src, dst, attributes["layer"], attributes["relationtype"])
+
+NetworkX keeps the whole graph in memory. Filter a large network first.
+
+
 Save a network
 ^^^^^^^^^^^^^^
 

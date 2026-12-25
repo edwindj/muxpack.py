@@ -63,4 +63,5 @@ NetworkX
 --------
 
 .. autofunction:: muxpack.networkx.to_MultiDiGraph
+.. autofunction:: muxpack.networkx.to_typed_MultiDiGraph
 

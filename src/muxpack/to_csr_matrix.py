@@ -25,6 +25,26 @@ def vertex_ids_from_edges(edges: Table) -> Table:
     return src.union(dst, distinct=True).order_by("id")
 
 
+def vertex_index(vertices: Table) -> Table:
+    """
+    Number the vertices, starting at 0. This is the single source for the positions of
+    vertices in matrices and untyped graphs.
+
+    Args:
+        - vertices: table with an ``id`` column. Repeated ids are counted once.
+
+    Returns:
+        - Table with columns ``id`` and ``idx``, sorted by ``id``.
+    """
+    # the explicit order is needed, because tables do not have a fixed row order
+    return (
+        vertices.select("id")
+        .distinct()
+        .mutate(idx=row_number().over(order_by="id"))
+        .order_by("idx")
+    )
+
+
 def resolve_weight(
     edges: Table, use_weight: bool | str | ibis.Value | ibis.Deferred
 ) -> Table:
@@ -70,10 +90,10 @@ def to_row_col_idx(edges: Table, vertices: Table, use_weight: bool = False) -> T
 
     Returns:
         - Table with columns ``data``, ``row``, and ``col`` containing the boolean edge
-          indicator and the row/column indices corresponding to vertex positions in
-          ``vertices``, and optionally ``weight``. Can be passed directly to ``idx_to_csr_matrix``.
+          indicator and the row/column indices from ``vertex_index(vertices)``, and
+          optionally ``weight``. Can be passed directly to ``idx_to_csr_matrix``.
     """
-    v = vertices.select("id").mutate(idx=row_number())
+    v = vertex_index(vertices)
     row = v.select(src="id", row="idx")
     col = v.select(dst="id", col="idx")
 
@@ -112,7 +132,8 @@ def idx_to_csr_matrix(
     Args:
         - idx: table with columns ``data``, ``row``, and ``col``, as produced by
           ``to_row_col_idx``.
-        - vertices: table with an ``id`` column; its row count determines the matrix size.
+        - vertices: table with an ``id`` column; the number of distinct ids determines the matrix
+          size.
         - use_weight: if True, use the column ``weight`` of ``idx`` as matrix values.
           Otherwise the matrix is boolean.
 
@@ -123,7 +144,7 @@ def idx_to_csr_matrix(
     coo = idx.execute()
     logger.debug(f"COO matrix data: {coo}")
 
-    n = vertices.count().execute()
+    n = vertices.select("id").distinct().count().execute()
     logger.debug(f"Number of vertices: {n}")
     values = coo["weight"] if use_weight else coo["data"]
     M = csr_matrix((values, (coo["row"], coo["col"])), shape=(n, n))
@@ -137,7 +158,7 @@ def to_csr_matrix(
 ) -> csr_matrix:
     """
     Transform an edge list into a sparse matrix (csr_matrix).
-    Rows and columns are in ascending order of vertex ``id``.
+    Rows and columns are in ascending order of vertex ``id``, see ``vertex_index``.
 
     Args:
         - edges: table with ``src`` and ``dst`` columns.
@@ -150,9 +171,6 @@ def to_csr_matrix(
     Returns:
         - Square CSR sparse matrix of shape ``(n_vertices, n_vertices)``.
     """
-    # vertices may contain multiple periods
-    # sorting is needed because distinct returns the ids in an arbitrary order
-    vertices = vertices[["id"]].distinct().order_by("id")
     weighted = use_weight is not False
     edges = resolve_weight(edges, use_weight)
     edges_row_col = to_row_col_idx(edges, vertices=vertices, use_weight=weighted)
@@ -164,8 +182,8 @@ def to_period_csr_matrix(
     edges: Table, vertices: Table, periods: list[int] | None = None
 ) -> Iterator[Tuple[csr_matrix, int]]:
     """
-    Generate a sparse matrix for each period. The indices of the matrix correspond to
-    the rownumber the ``vertices`` table.
+    Generate a sparse matrix for each period. The indices of the matrices are those
+    of ``vertex_index(vertices)``, and are the same for all periods.
 
     Args:
         - edges: table with columns ``src``, ``dst``, and ``period``.

@@ -8,7 +8,12 @@ import ibis
 from ibis import _
 
 from .networkx import to_MultiDiGraph
-from .to_csr_matrix import resolve_weight, to_csr_matrix, vertex_ids_from_edges
+from .to_csr_matrix import (
+    resolve_weight,
+    to_csr_matrix,
+    vertex_ids_from_edges,
+    vertex_index,
+)
 
 from .check import check_edges, check_vertices
 from pathlib import Path
@@ -79,6 +84,23 @@ class MultiplexSeries:
             return vertex_ids_from_edges(self.edges)
         return self.vertices.select("id").distinct().order_by("id")
 
+    def vertex_index(self) -> ibis.Table:
+        """
+        Show which vertex belongs to which row and column of the matrices.
+        The nodes of ``to_networkx`` have the same numbers.
+        The index covers the vertices of all periods, and is the same for every period.
+
+        Returns:
+            - Table with columns ``id`` (vertex id) and ``idx`` (position, starting at 0),
+              sorted by ``id``.
+
+        Example::
+
+            index = ms.vertex_index().to_pandas()
+            index.id[5]  # the vertex id of row 5
+        """
+        return vertex_index(self.vertex_ids)
+
     def periods(self) -> list[int]:
         """
         Get the list of periods present in the multiplex series.
@@ -108,8 +130,8 @@ class MultiplexSeries:
         use_weight: bool | str | ibis.Value | ibis.Deferred = False,
     ) -> Iterator[Tuple[csr_matrix, int]]:
         """
-        Generate a sparse matrix for each period. The indices of the matrix correspond to
-        the row number in the ``vertex_ids`` table, and are the same for all periods.
+        Generate a sparse matrix for each period. All matrices have the same rows and
+        columns; use ``vertex_index`` to look up which vertex they belong to.
 
         Args:
             - periods: list of periods to generate matrices for. If ``None``, all periods
@@ -136,11 +158,18 @@ class MultiplexSeries:
         self, periods: list[int] | None = None
     ) -> Iterator[Tuple[nx.MultiDiGraph, int]]:
         """
-        Generate a NetworkX MultiDiGraph for each period.
+        Generate an untyped NetworkX graph for each period.
+        This is a projection: layers and relationtypes are dropped, and all edges from one
+        vertex to another are merged into one. Use ``to_typed_networkx`` to keep them.
 
         Args:
-            - periods: list of periods to generate graphs for. If empty, all periods
+            - periods: list of periods to generate graphs for. If ``None``, all periods
               present in ``edges`` are used.
+
+        Yields:
+            - Tuple of ``(MultiDiGraph, period)``, one per period. Every graph contains the
+              vertices of all periods. The nodes are positions, not vertex ids; use
+              ``vertex_index`` to look up the ids.
         """
         if periods is None:
             periods = self.periods()
@@ -148,6 +177,27 @@ class MultiplexSeries:
         for period in periods:
             E_y = self.edges.filter(_.period == period)
             yield to_MultiDiGraph(E_y, self.vertex_ids), period
+
+    def to_typed_networkx(
+        self, periods: list[int] | None = None
+    ) -> Iterator[Tuple[nx.MultiDiGraph, int]]:
+        """
+        Generate a NetworkX graph that keeps layers and relationtypes for each period.
+        See ``Multiplex.to_typed_networkx`` for the nodes, edges and attributes.
+
+        Args:
+            - periods: list of periods to generate graphs for. If ``None``, all periods
+              present in ``edges`` are used.
+
+        Yields:
+            - Tuple of ``(MultiDiGraph, period)``, one per period. Unlike the graphs of
+              ``to_networkx``, a graph only contains the vertices of its own period.
+        """
+        if periods is None:
+            periods = self.periods()
+
+        for period in periods:
+            yield self.get_multiplex(period).to_typed_networkx(), period
 
     def update_vertices(self) -> None:
         """
