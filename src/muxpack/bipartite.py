@@ -4,8 +4,9 @@ This module defines :class:`Bipartite`.
 """
 
 from pathlib import Path
+import ibis
 from ibis import Table
-from . import io
+from .tables import save_bipartite
 
 
 class Bipartite:
@@ -171,7 +172,7 @@ class Bipartite:
             >>> read_bipartite("pupils").role_src
             'person'
         """
-        io.save_bipartite(
+        save_bipartite(
             edges=self.edges,
             role_src=self.role_src,
             role_dst=self.role_dst,
@@ -179,5 +180,4 @@ class Bipartite:
             dir=dir,
             overwrite=overwrite,
         )
-        bp = io.read_bipartite(dir=dir)
-        self.edges = bp.edges
+        self.edges = ibis.read_parquet(Path(dir) / "edges.parquet")

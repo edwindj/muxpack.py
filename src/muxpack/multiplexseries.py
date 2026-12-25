@@ -8,6 +8,7 @@ from ibis import _
 
 from .networkx import to_MultiDiGraph
 from .relationtypes import default_relationtypes
+from .tables import read_series_tables, save_multiplexseries
 from .to_csr_matrix import (
     resolve_weight,
     same_id_type,
@@ -18,7 +19,6 @@ from .to_csr_matrix import (
 
 from .check import check_edges, check_vertices
 from pathlib import Path
-from . import io
 from .multiplex import Multiplex
 import logging
 from collections.abc import Iterator
@@ -618,7 +618,7 @@ class MultiplexSeries:
             mp = MultiplexSeries(edges=self.edges)
             mp.update_vertices()
             vertices = mp.vertices
-        io.save_multiplexseries(
+        save_multiplexseries(
             edges=edges,
             vertices=vertices,
             relationtypes=relationtypes,
@@ -626,8 +626,5 @@ class MultiplexSeries:
             overwrite=overwrite,
             **kw_args,
         )
-        saved = io.read_multiplexseries(dir)
-        self.edges = saved.edges
-        self.vertices = saved.vertices
-        # the file that relationtypes was read from may have been replaced
-        self.relationtypes = saved.relationtypes
+        # also relationtypes, because the file that it was read from may have been replaced
+        self.edges, self.vertices, self.relationtypes = read_series_tables(dir)

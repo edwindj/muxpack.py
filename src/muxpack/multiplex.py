@@ -8,9 +8,9 @@ from ibis import _
 
 from .check import check_edges, check_vertices
 from pathlib import Path
-from . import io
 from .networkx import to_MultiDiGraph, to_typed_MultiDiGraph
 from .relationtypes import read_relationtypes
+from .tables import save_multiplex
 from .to_csr_matrix import (
     idx_to_csr_matrix,
     resolve_weight,
@@ -387,7 +387,7 @@ class Multiplex:
             self.update_vertices()
             vertices = self.vertices
         period = self.period
-        edges, vertices = io.save_multiplex(
+        edges, vertices = save_multiplex(
             edges=edges,
             vertices=vertices,
             dir=dir,
