@@ -1,0 +1,15 @@
+{
+  "type": "muxpackseries",
+  "periods": [
+    {
+      "type": "muxpack",
+      "period": 2020,
+      "path": "2020"
+    },
+    {
+      "type": "muxpack",
+      "period": 2021,
+      "path": "2021"
+    }
+  ]
+}

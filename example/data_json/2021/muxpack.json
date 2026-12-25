@@ -1,0 +1,27 @@
+{
+  "type": "muxpack",
+  "vertices": "vertices.parquet",
+  "relationtype": "relationtype.csv",
+  "layers": [
+    {
+      "type": "muxpacklayer",
+      "name": "family",
+      "path": "../family/2021"
+    },
+    {
+      "type": "muxpacklayer",
+      "name": "household",
+      "path": "../household/2021"
+    },
+    {
+      "type": "muxpacklayer",
+      "name": "neighbours",
+      "path": "../neighbours/2021"
+    },
+    {
+      "type": "muxpacklayer",
+      "name": "school",
+      "path": "../school/2021"
+    }
+  ]
+}

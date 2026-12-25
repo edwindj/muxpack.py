@@ -47,8 +47,3 @@ docs = [
 
 [tool.ruff.lint]
 extend-select = ["B"]
-
-[tool.uv.build-backend]
-data = {
-data = "data"
-}

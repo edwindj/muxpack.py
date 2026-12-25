@@ -1,5 +1,5 @@
 .venv
 .vscode/settings.json
 __pycache__
-data
+/data
 docs/_build

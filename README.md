@@ -6,6 +6,15 @@
 
 Muxpack is a Python implementation for working with multiplex network files.
 
+## Example data
+
+The example network in [`example/data`](example/data) is **synthetic**. (Release 1.0.0
+included it as `populationnetwork`.) It was produced by a data generator and does not describe real people.
+The identifiers in it, including the `rinpersoon` and `rinpersoons` columns, are made up.
+It contains 1,500 vertices, the periods 2020 and 2021, and the layers `family`,
+`household`, `neighbours` and `school`. Use it to try out the package, not to draw
+conclusions about a real population.
+
 ## Documentation
 
 Build docs locally using the same dependency path as Read the Docs:
