@@ -112,7 +112,7 @@ commented-out options.
 - (done) `Documentation` points to the readthedocs.org homepage; link to the real docs.
 - (done) `docs/conf.py` says release `0.1.0`; read it from the package metadata.
 - Declare `pyarrow` and `pandas`, or keep relying on `ibis-framework[duckdb]` knowingly.
-- Decide whether the README's "do not use for serious work" still fits version 1.0.
+- (done) Remove "do not use for serious work" from the README: the package is usable.
 
 ## Phase 2: workflows that crash
 

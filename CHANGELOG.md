@@ -42,6 +42,11 @@ This release fixes several crashes in version 1.0.0. Upgrading is recommended.
 - An introduction notebook, also shown in the documentation.
 - The MIT license.
 
+### Known issues
+
+- Saving to a directory that already contains a network does not remove periods and layers
+  that are no longer in the data. Save to a new or empty directory to avoid this.
+
 ## 1.0.0 (2026-11-10)
 
 See the [commit history](https://codeberg.org/CBS-Networktools/muxpack.py/commits/branch/main)

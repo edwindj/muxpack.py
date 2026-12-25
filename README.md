@@ -1,5 +1,3 @@
-**Under heavy construction, do not use for serious work!**
-
 ## Muxpack
 
 [![Python package](https://github.com/edwindj/muxpack.py/actions/workflows/python.yml/badge.svg)](https://github.com/edwindj/muxpack.py/actions/workflows/python.yml)
