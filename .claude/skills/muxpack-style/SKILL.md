@@ -24,7 +24,9 @@ not reformat or clean up unrelated code along the way.
   small distinct lists, matrix/graph conversion, saving, `__str__`.
 - **Classes are thin containers; functions do the work.** `Multiplex`,
   `MultiplexSeries` and `Bipartite` hold tables and delegate to module functions
-  that take plain tables (`io.py`, `check.py`, `to_csr_matrix.py`, `networkx.py`).
+  that take plain tables (`tables.py`, `check.py`, `to_csr_matrix.py`, `networkx.py`).
+- **No circular imports.** The modules with functions on tables never import the classes. Functions
+  that return an object, such as `read_*`, are in `io.py` and `muxpack_json.py`.
 - Validate tables in `__init__` with `check_edges` / `check_vertices`. Checks log a
   warning and return `bool`; the caller raises `ValueError`.
 - `vertices` may be `None`. Handle that explicitly; `update_vertices()` derives
@@ -79,7 +81,6 @@ Say that the data is synthetic wherever it is distributed or used in documentati
 - Import `Iterator` from `collections.abc` and use `tuple[...]` rather than
   `typing.Tuple` in new code.
 - Relative imports within the package (`from .check import check_edges`).
-  Import inside a method only to break a circular import.
 - Use keyword arguments when passing several tables or options:
   `Multiplex(edges=E, vertices=V, period=period)`.
 - Prefer early `raise ValueError(f"...")` with the offending value in the message.
@@ -172,8 +173,8 @@ changes. Ruff uses its default formatting (88 columns, double quotes) and the ex
 `B` rules. Before finishing:
 
 ```bash
-uv run ruff format <new files>  # existing files: only if already formatted (check with --check)
-uv run ruff check src tests
+uv run ruff format .
+uv run ruff check .
 uv run pytest tests
 uv sync --group docs && uv run sphinx-build -b html docs docs/_build/html -W  # if docs changed
 ```

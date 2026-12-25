@@ -3,9 +3,8 @@
 Written on 2026-12-25 for the maintainers, based on commit `baded47`.
 Ideas that are not planned yet are in [TODO.md](TODO.md).
 
-**Status (2026-12-25):** phases 1 and 2 are done, except for the open points in 1.4. The
-descriptions below show the situation before those fixes. Phases
-3 and 4 are done. The rest of phase 5 is open.
+**Status (2026-12-25):** all phases are done, except for the open points in 1.4. The
+descriptions below show the situation before those fixes.
 
 ## Summary
 

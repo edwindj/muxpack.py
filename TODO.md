@@ -74,8 +74,8 @@ Items marked * seem to give the most value for the effort.
 - [ ] `CITATION.cff`, so that researchers can cite the package
 - [ ] Type checking in CI
 - [ ] Publish to PyPI from CI on a tag, instead of from a local machine
-- [ ] * Test in CI with the newest dependencies instead of `uv.lock`, and with the oldest
-      supported ones. This would have shown that DuckDB 2 breaks ibis 12.0.0
+- [ ] Test in CI with the oldest supported dependencies. The newest ones are tested by the
+      `install` job
 - [ ] Remove the `duckdb<2` limit once ibis supports DuckDB 2
 
 ## For a 2.0 release
