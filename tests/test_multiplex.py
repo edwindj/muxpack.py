@@ -43,8 +43,34 @@ def test_outdegree():
     )
     m = Multiplex(edges, vertices)
     outdegree = m.outdegree()
-    assert sorted(outdegree["id"].to_list()) == [1, 2]
-    assert outdegree["outdegree"].to_list() == [2, 2]
+    assert outdegree["id"].to_list() == [1, 2, 3, 4]
+    assert outdegree["outdegree"].to_list() == [2, 2, 0, 0]
+
+
+def test_outdegree_by_layer():
+    edges = ibis.memtable(
+        {
+            "src": [1, 1, 2],
+            "dst": [2, 2, 1],
+            "layer": ["B", "B", "A"],
+            "relationtype": [1, 2, 1],
+        }
+    )
+    m = Multiplex(edges, ibis.memtable({"id": [2, 1]}))
+    assert m.layers() == ["A", "B"]
+
+    outdegree = m.outdegree(by_layer=True).to_pandas()
+    assert outdegree.columns.tolist() == ["id", "layer", "outdegree"]
+    assert outdegree.values.tolist() == [
+        [1, "A", 0],
+        [1, "B", 2],
+        [2, "A", 1],
+        [2, "B", 0],
+    ]
+
+    # without vertices table, vertices without outgoing edges are included as well
+    m = Multiplex(edges.filter(edges.src == 1))
+    assert m.outdegree().to_pandas().values.tolist() == [[1, 2], [2, 0]]
 
 
 def test_save_with_period():

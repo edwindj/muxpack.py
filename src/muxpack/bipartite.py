@@ -29,7 +29,14 @@ class Bipartite:
             - role_src: column name for the source role.
             - role_dst: column name for the destination role.
             - relationtype: column name for the relation type.
+
+        Raises:
+            - ValueError: if one of these columns is not in ``edges``.
         """
+        for column in [role_src, role_dst, relationtype]:
+            if column not in edges.columns:
+                raise ValueError(f"Column '{column}' not found in edges table")
+
         self.edges = edges
         self.role_src = role_src
         self.role_dst = role_dst
@@ -40,8 +47,12 @@ class Bipartite:
         Project the bipartite graph onto the source role, producing a unipartite edge table.
         Two source nodes are connected if they share a common destination node.
 
+        The result can be much larger than the bipartite graph: a destination that is shared
+        by n sources gives n * (n - 1) edges.
+
         Returns:
-            - Table with columns ``src``, ``dst``, and ``relationtype``.
+            - Table with columns ``src``, ``dst``, and ``relationtype``. There is a row for
+              each shared destination, so the same edge can occur several times.
         """
         E = self.edges
         # TODO this is a explicit choice: relationtypes could be more complex, ie when two different role_src have
@@ -61,8 +72,12 @@ class Bipartite:
         Project the bipartite graph onto the destination role, producing a unipartite edge table.
         Two destination nodes are connected if they share a common source node.
 
+        The result can be much larger than the bipartite graph: a source that is shared by n
+        destinations gives n * (n - 1) edges.
+
         Returns:
-            - Table with columns ``src``, ``dst``, and ``relationtype``.
+            - Table with columns ``src``, ``dst``, and ``relationtype``. There is a row for
+              each shared source, so the same edge can occur several times.
         """
         E = self.edges
         # TODO this is a explicit choice: relationtypes could be more complex, ie when two different role_src have

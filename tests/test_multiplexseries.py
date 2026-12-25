@@ -180,3 +180,19 @@ def test_collapse_removes_period_column_and_deduplicates():
     collapsed = m.collapse()
     assert "period" not in collapsed.edges.columns
     assert collapsed.edges.count().execute() == 2
+
+
+def test_collapse_sums_weights():
+    edges = ibis.memtable(
+        {
+            "src": [1, 1, 2],
+            "dst": [2, 2, 1],
+            "period": [2020, 2021, 2021],
+            "layer": ["A", "A", "A"],
+            "relationtype": [1, 1, 1],
+            "weight": [0.5, 1.0, 2.0],
+        }
+    )
+    m = MultiplexSeries(edges).collapse()
+    assert m.edges.order_by("src").weight.to_list() == [1.5, 2.0]
+    assert m.to_csr_matrix(use_weight=True).toarray().tolist() == [[0, 1.5], [2, 0]]

@@ -5,6 +5,7 @@ and vertex tables with helpers for conversions and degree summaries.
 """
 
 import ibis
+from ibis import _
 
 from .check import check_edges, check_vertices
 from pathlib import Path
@@ -101,9 +102,9 @@ class Multiplex:
         Get the list of layers present in the multiplex.
 
         Returns:
-            - List of layer names.
+            - Sorted list of layer names.
         """
-        layers = self.edges[["layer"]].distinct().layer.to_list()
+        layers = self.edges.select("layer").distinct().order_by("layer").layer.to_list()
         return layers
 
     def update_vertices(self) -> None:
@@ -184,23 +185,31 @@ class Multiplex:
 
     def outdegree(self, by_layer: bool = False) -> ibis.Table:
         """
-        Compute the out-degree of each vertex in the multiplex.
+        Count the outgoing edges of each vertex.
+        Every row in ``edges`` counts, so several edges to the same vertex are counted
+        separately. Vertices without outgoing edges are included with 0.
 
         Args:
-            - by_layer: if True, compute the out-degree separately for each layer.
+            - by_layer: if True, count the edges separately for each layer.
 
         Returns:
-            - by_layer=False: Table with columns "id" and "out_degree", where "id" is the vertex id and "out_degree" is the total number of outgoing edges from that vertex across all layers.
-            - by_layer=True: Table with columns "id", "layer", and "out_degree", where "id" is the vertex id, "layer" is the layer name, and "out_degree" is the number of outgoing edges from that vertex in that layer.
+            - Table with columns ``id`` and ``outdegree``, sorted by ``id``. With
+              ``by_layer=True`` there is also a column ``layer``, and one row for every
+              combination of vertex and layer.
         """
         E = self.edges
-
-        gb = ["src"]
+        keys = ["id"]
+        index = self._vertices_or_derived().select("id").distinct()
         if by_layer:
-            gb.append("layer")
+            keys.append("layer")
+            index = index.cross_join(E.select("layer").distinct())
 
-        outdegree = E.group_by(gb).aggregate(outdegree=E.count()).rename(id="src")
-        return outdegree
+        counts = E.rename(id="src").group_by(keys).aggregate(outdegree=_.count())
+        return (
+            index.left_join(counts, keys)
+            .select(*keys, outdegree=_.outdegree.fill_null(0))
+            .order_by(keys)
+        )
 
     def to_networkx(self) -> nx.MultiDiGraph:
         """

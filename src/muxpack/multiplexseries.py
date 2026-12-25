@@ -256,7 +256,8 @@ class MultiplexSeries:
         Return all multiplexes in the series, one per period.
 
         Returns:
-            - List of ``(period, Multiplex)`` tuples, ordered by period.
+            - List of ``(period, Multiplex)`` tuples, ordered by period. Note that
+              ``to_csr_matrices`` and ``to_networkx`` give the period last.
         """
         periods = self.periods()
         return [(period, self.get_multiplex(period)) for period in periods]
@@ -273,6 +274,9 @@ class MultiplexSeries:
         Filtering is lazy: the filter is only executed when saving or converting
         to another format. Passing ``None`` or an empty list for any argument
         means no filtering is applied for that dimension.
+
+        Only ``edges`` is filtered. ``vertices`` does not change, so the matrices keep the
+        same rows and columns.
 
         For advanced filtering, modify the ``edges`` property directly using
         ibis expressions.
@@ -348,13 +352,24 @@ class MultiplexSeries:
     def collapse(self, period: int | None = None) -> Multiplex:
         """
         Collapse the multiplex series into a single Multiplex by discarding period
-        information. Duplicate edges across periods are removed. This is useful
-        for analyses that do not require temporal information.
+        information. Edges with the same ``src``, ``dst``, ``layer`` and ``relationtype``
+        are merged into one. This is useful for analyses that do not require temporal
+        information.
+
+        Args:
+            - period: optional period to give to the result. It does not select edges, use
+              ``get_multiplex`` for that.
 
         Returns:
-            - Multiplex containing all distinct edges across all periods, with ``period=None``.
+            - Multiplex containing all distinct edges across all periods. If the edges have a
+              ``weight``, the weights of merged edges are summed. Other extra columns of
+              ``edges`` and ``vertices`` are dropped.
         """
-        E = self.edges.select(["src", "dst", "layer", "relationtype"]).distinct()
+        keys = ["src", "dst", "layer", "relationtype"]
+        if "weight" in self.edges.columns:
+            E = self.edges.group_by(keys).aggregate(weight=_.weight.sum())
+        else:
+            E = self.edges.select(keys).distinct()
         if self.vertices is not None:
             V = self.vertices.select("id").distinct()
         else:

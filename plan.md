@@ -242,7 +242,7 @@ test with 3 million edges, but an interrupted save could destroy the only copy.
 **Fix:** agree on the file name and location with the R package and the format
 specification, read both forms, and add `relationtypes` to `Multiplex`.
 
-### 3.5 Smaller inconsistencies
+### 3.5 Smaller inconsistencies (done)
 
 - `collapse()` drops `weight`. Keep it, summed over periods, or document the loss.
 - `outdegree()` documents `out_degree` but returns `outdegree`, and omits vertices without

@@ -16,6 +16,11 @@
   than once need this argument.** It applies to `Multiplex`, `MultiplexSeries`, `Bipartite`,
   `collapse_to` and the `save_*` functions.
 - Saving a network without edges raises a `ValueError`.
+- `outdegree()` includes vertices without outgoing edges, with 0, and is sorted by `id`.
+- `MultiplexSeries.collapse()` keeps `weight`, summed over the merged edges. Before, weights
+  were dropped.
+- `Multiplex.layers()` is sorted.
+- `Bipartite` raises a `ValueError` if one of its columns does not exist.
 - The rows and columns of matrices from a `Multiplex` are now in order of vertex id, as they
   already were for a `MultiplexSeries`. Before, they followed the order of the `vertices`
   table.
