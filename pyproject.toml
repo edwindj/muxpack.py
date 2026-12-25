@@ -1,6 +1,6 @@
 [project]
 name = "muxpack"
-version = "1.0.1"
+version = "1.1.0"
 description = "Tools to handle multiplex network data more easily"
 readme = "README.md"
 license = "MIT"

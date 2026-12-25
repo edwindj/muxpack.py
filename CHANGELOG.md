@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 (2026-12-25)
+
+This release adds new ways to use matrices and graphs, follows the MuxPack specification when
+saving, and documents every method. Read the points in bold before upgrading.
 
 ### Added
 
