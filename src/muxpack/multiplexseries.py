@@ -11,6 +11,7 @@ from .networkx import to_MultiDiGraph
 from .relationtypes import default_relationtypes
 from .to_csr_matrix import (
     resolve_weight,
+    same_id_type,
     to_csr_matrix,
     vertex_ids_from_edges,
     vertex_index,
@@ -206,8 +207,9 @@ class MultiplexSeries:
         This is useful when the vertices table was not provided at initialization.
         ``self.vertices`` is updated in place.
         """
-        src = self.edges.select(id="src", period="period").distinct()
-        dst = self.edges.select(id="dst", period="period").distinct()
+        E = same_id_type(self.edges)
+        src = E.select(id="src", period="period").distinct()
+        dst = E.select(id="dst", period="period").distinct()
 
         V = src.union(dst, distinct=True)
         self.vertices = ibis.memtable(V.to_pyarrow())
@@ -389,7 +391,8 @@ class MultiplexSeries:
 
         Raises:
             - FileExistsError: if ``dir`` contains a network and ``overwrite`` is ``False``.
-            - ValueError: if there are no edges to save.
+            - ValueError: if there are no edges to save, or if an id, period or
+              relationtype does not fit in a 32-bit integer.
         """
         m = self.collapse()
         m.save(dir=dir, overwrite=overwrite)
@@ -413,7 +416,8 @@ class MultiplexSeries:
 
         Raises:
             - FileExistsError: if ``dir`` contains a network and ``overwrite`` is ``False``.
-            - ValueError: if there are no edges to save.
+            - ValueError: if there are no edges to save, or if an id, period or
+              relationtype does not fit in a 32-bit integer.
         """
         edges = self.edges
         vertices = self.vertices

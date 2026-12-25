@@ -171,6 +171,18 @@ like ``.muxpack-x1y2z3`` can stay behind. Check that the network is complete bef
 delete it: if saving stopped while files were being moved, its subdirectory ``old`` contains
 parts of the original network.
 
+A single ``Multiplex``, for example the result of
+:meth:`muxpack.MultiplexSeries.collapse_to`, is opened with :func:`muxpack.read_multiplex`:
+
+.. code-block:: python
+
+	ms.collapse_to("collapsed_network")
+	m = mp.read_multiplex("collapsed_network")
+
+Ids, periods and relationtypes are saved as 32-bit integers, because the MuxPack format
+requires this. Saving gives an error if a number is larger than 2,147,483,647. In that
+case, give the vertices new, smaller ids first.
+
 To add one period to a saved series, save it to a directory with the name of the period:
 
 .. code-block:: python

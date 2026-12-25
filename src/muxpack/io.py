@@ -8,10 +8,12 @@ import ibis
 import pandas as pd
 
 from .bipartite import Bipartite
+from .multiplex import Multiplex
 from .multiplexseries import MultiplexSeries
 from .relationtypes import (
     complete_relationtypes,
     find_relationtypes,
+    read_relationtypes,
     write_relationtypes,
 )
 from .storage import find_bipartite, replace_network
@@ -50,11 +52,16 @@ def read_multiplexseries(dir: Path | str) -> MultiplexSeries:
           there are no ``vertices.parquet`` files.
 
     Raises:
-        - FileNotFoundError: if the directory does not exist.
+        - FileNotFoundError: if the directory does not exist or contains no series.
     """
     dir = Path(dir)
     if not dir.is_dir():
         raise FileNotFoundError(f"Directory '{dir}' does not exist")
+    if not any(dir.glob("*/edges")):
+        hint = (
+            ". Use read_multiplex for one network" if (dir / "edges").exists() else ""
+        )
+        raise FileNotFoundError(f"No multiplex series found in '{dir}'{hint}")
 
     logger.info(f"Loading data from {dir}...")
     # all tables must use the same connection, otherwise they cannot be joined
@@ -74,6 +81,109 @@ def read_multiplexseries(dir: Path | str) -> MultiplexSeries:
 
     m = MultiplexSeries(edges=edges, vertices=vertices, relationtypes=relationtypes)
     return m
+
+
+def read_multiplex(dir: Path | str) -> Multiplex:
+    """
+    Load a single multiplex from a directory, such as the result of ``Multiplex.save`` or
+    ``MultiplexSeries.collapse_to``, or one period of a multiplex series.
+
+    The expected directory structure is::
+
+        dir/
+            edges/
+                <layer>/
+                    *.parquet
+            vertices.parquet
+            relationtype.csv
+
+    Args:
+        - dir: path to the directory of the multiplex.
+
+    Returns:
+        - Multiplex loaded from the directory. Its ``period`` is taken from the column
+          ``period``, and is ``None`` if there is no such column. ``vertices`` and
+          ``relationtypes`` are ``None`` if their files do not exist.
+
+    Raises:
+        - FileNotFoundError: if the directory does not exist or contains no multiplex.
+
+    Example::
+
+        m = mp.read_multiplex("my_network/2020")
+        print(m.layers())
+    """
+    dir = Path(dir)
+    if not dir.is_dir():
+        raise FileNotFoundError(f"Directory '{dir}' does not exist")
+    if not (dir / "edges").is_dir():
+        is_series = any(dir.glob("*/edges"))
+        hint = ". Use read_multiplexseries for a series" if is_series else ""
+        raise FileNotFoundError(f"No multiplex found in '{dir}'{hint}")
+
+    logger.info(f"Loading multiplex from {dir}...")
+    con = ibis.duckdb.connect()
+    edges = con.read_parquet(f"{dir}/edges/**/*.parquet", table_name="edges")
+
+    vertices = None
+    vertices_file = dir / "vertices.parquet"
+    if vertices_file.exists():
+        vertices = con.read_parquet(str(vertices_file), table_name="vertices")
+
+    relationtypes = None
+    relationtypes_file = dir / "relationtype.csv"
+    if relationtypes_file.exists():
+        relationtypes = read_relationtypes(con, [relationtypes_file])
+
+    period = None
+    if "period" in edges.columns:
+        periods = edges.select("period").distinct().limit(2).period.to_list()
+        # a multiplex saved with period=None can contain several periods
+        if len(periods) == 1:
+            period = periods[0]
+
+    return Multiplex(
+        edges=edges, vertices=vertices, period=period, relationtypes=relationtypes
+    )
+
+
+def convert_types(table: ibis.Table) -> ibis.Table:
+    """
+    Convert the columns of an edges or vertices table to the types that the MuxPack
+    specification requires: 32-bit integers, and floating point numbers for ``weight``.
+
+    Args:
+        - table: an edges or vertices table.
+
+    Returns:
+        - The table with converted columns. Other columns are not changed.
+
+    Raises:
+        - ValueError: if a value does not fit in a 32-bit integer.
+    """
+    names = ["src", "dst", "id", "relationtype", "period"]
+    schema = table.schema()
+    columns = [c for c in names if c in schema and schema[c] != ibis.dtype("int32")]
+
+    if columns:
+        # checked here, because the error of DuckDB does not mention the column
+        limits = table.aggregate(
+            **{f"min_{c}": table[c].min() for c in columns},
+            **{f"max_{c}": table[c].max() for c in columns},
+        ).to_pyarrow()
+        for name, (value,) in limits.to_pydict().items():
+            if value is not None and not -(2**31) <= value < 2**31:
+                column = name.removeprefix("min_").removeprefix("max_")
+                raise ValueError(
+                    f"Column '{column}' contains {value}, which does not fit in a 32-bit "
+                    "integer. The MuxPack format does not support larger numbers, so "
+                    "renumber the values before saving."
+                )
+        table = table.cast({c: "int32" for c in columns})
+
+    if "weight" in schema and not schema["weight"].is_floating():
+        table = table.cast({"weight": "float64"})
+    return table
 
 
 def filter_or_add_period(table: ibis.Table, period: int) -> ibis.Table:
@@ -146,6 +256,7 @@ def save_multiplex(
     Save a single-period multiplex to disk following the muxpack directory structure.
     The directory and all sub-directories are created if they do not exist.
     Edges and vertices are not validated for consistency.
+    Ids, periods and relationtypes are saved as 32-bit integers.
 
     Args:
         - edges: edge table to save.
@@ -168,12 +279,15 @@ def save_multiplex(
 
     Raises:
         - FileExistsError: if ``dir`` contains a network and ``overwrite`` is ``False``.
-        - ValueError: if there are no edges to save.
+        - ValueError: if there are no edges to save, or if a number does not fit in a
+          32-bit integer.
     """
     dir = Path(dir)
 
     logger.info(f"Saving multiplex to {dir}...")
     with replace_network(dir, overwrite) as new:
+        edges = convert_types(edges)
+        vertices = convert_types(vertices)
         _write_multiplex(
             edges,
             vertices,
@@ -204,6 +318,7 @@ def save_multiplexseries(
     Save edges and vertices to disk following the muxpack directory structure.
     The directory and all sub-directories are created if they do not exist.
     Edges and vertices are not validated for consistency.
+    Ids, periods and relationtypes are saved as 32-bit integers.
 
     Args:
         - edges: edge table to save.
@@ -223,12 +338,15 @@ def save_multiplexseries(
 
     Raises:
         - FileExistsError: if ``dir`` contains a network and ``overwrite`` is ``False``.
-        - ValueError: if there are no edges to save.
+        - ValueError: if there are no edges to save, or if a number does not fit in a
+          32-bit integer.
     """
     dir = Path(dir)
 
     logger.info(f"Saving multiplex series to {dir}...")
     with replace_network(dir, overwrite) as new:
+        edges = convert_types(edges)
+        vertices = convert_types(vertices)
         periods: list[int] = (
             edges.select("period").distinct().order_by("period").period.to_list()
         )

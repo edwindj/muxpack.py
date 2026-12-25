@@ -5,7 +5,7 @@ Ideas that are not planned yet are in [TODO.md](TODO.md).
 
 **Status (2026-12-25):** phases 1 and 2 are done, except for the open points in 1.4. The
 descriptions below show the situation before those fixes. Phase 3
-is done, except for the integer types in 3.4. Phase 4 and the rest of phase 5 are open.
+is done. Phase 4 and the rest of phase 5 are open.
 
 ## Summary
 
@@ -241,10 +241,8 @@ requires that file in every period, and `edges/<layer>/<number>.parquet` as file
 Muxpack.py now writes both, and still reads the older `relationtypes.parquet` and
 `relationtypes.csv` in the root.
 
-**Still open:** the specification requires 32-bit integers for `src`, `dst`, `id`,
-`relationtype` and `period`. Networks made from Python data are written with 64 bits; data
-that is read from a valid network stays 32-bit. Decide whether `save` converts them, and
-what it does with ids that do not fit.
+`save` also converts ids, periods and relationtypes to 32-bit integers, and weights to
+floating point numbers. It gives an error for numbers that do not fit.
 
 ### 3.5 Smaller inconsistencies (done)
 
@@ -338,6 +336,7 @@ The tables give the core message for each method, describing behaviour after pha
 
 | Function | What the user should learn |
 | --- | --- |
+| `read_multiplex` | Opens one saved network; how it differs from `read_multiplexseries` |
 | `read_multiplexseries` | Opens a saved series without loading it; expected directory layout |
 | `save_multiplexseries` | Writes tables as a series; `MultiplexSeries.save` is usually easier |
 | `io.save_multiplex` | Writes one network; the effect of `period=None` |

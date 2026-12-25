@@ -8,7 +8,7 @@ from importlib.metadata import PackageNotFoundError, version
 import argparse
 
 from .check import check_edges, check_vertices
-from .io import read_multiplexseries, save_multiplexseries
+from .io import read_multiplex, read_multiplexseries, save_multiplexseries
 from .multiplexseries import MultiplexSeries
 from .multiplex import Multiplex
 from .to_csr_matrix import to_csr_matrix
@@ -40,6 +40,7 @@ def main(argv: list[str] | None = None) -> int:
 __all__ = [
     "check_edges",
     "check_vertices",
+    "read_multiplex",
     "read_multiplexseries",
     "read_muxpack_json",
     "read_muxpackseries_json",

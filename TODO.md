@@ -40,8 +40,7 @@ Items marked * seem to give the most value for the effort.
 
 ## Storage and exchange
 
-- [ ] * `read_multiplex(path)`: open a single saved `Multiplex`, such as the result of
-      `collapse_to`. There is no function for this yet
+- [ ] Help to renumber vertices with ids that do not fit in a 32-bit integer
 - [ ] * `validate(path)`: check a directory against the muxpack format, with a readable report
 - [ ] * Test files shared with the R package, so that both read each other's output
 - [ ] Write a format version to disk, so that the layout can change later

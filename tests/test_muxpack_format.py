@@ -10,6 +10,7 @@ from pathlib import Path
 import ibis
 import pyarrow.parquet as pq
 import pytest
+from ibis import _
 
 import muxpack
 from muxpack import Multiplex, MultiplexSeries
@@ -140,3 +141,102 @@ def test_relationtypes_without_label(ms, tmp_path):
     ms.relationtypes = ibis.memtable({"layer": ["A"], "relationtype": [1]})
     ms.save(tmp_path)
     assert labels(ms)[("A", 1)] == "A_1"
+
+
+# types
+
+
+@pytest.mark.parametrize("weight", [1, 1.5])
+def test_types_on_disk(ms, tmp_path, weight):
+    assert ms.edges.schema()["src"].is_int64()
+    ms.edges = ms.edges.mutate(weight=weight, extra=ibis.literal(5, "int64"))
+    ms.save(tmp_path / "series")
+    ms.get_multiplex(2020).save(tmp_path / "multiplex")
+
+    for dir in [tmp_path / "series/2020", tmp_path / "multiplex"]:
+        schema = pq.read_schema(dir / "edges/A/0.parquet")
+        types = dict(zip(schema.names, map(str, schema.types), strict=True))
+        for column in ["src", "dst", "period", "relationtype"]:
+            assert types[column] == "int32"
+        assert types["weight"] == "double"
+        # columns that are not in the specification are left alone
+        assert types["extra"] == "int64"
+
+        schema = pq.read_schema(dir / "vertices.parquet")
+        assert {str(t) for t in schema.types} == {"int32"}
+
+
+@pytest.mark.parametrize("value", [2**31, -(2**31) - 1])
+@pytest.mark.parametrize("column", ["src", "dst", "relationtype"])
+def test_too_large_numbers(ms, tmp_path, column, value):
+    ms.save(tmp_path)
+    before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+
+    large = MultiplexSeries(
+        ms.edges.mutate(
+            **{column: ibis.ifelse(_.src == 3, value, _[column].cast("int64"))}
+        )
+    )
+    with pytest.raises(ValueError, match=f"'{column}' contains {value}"):
+        large.save(tmp_path, overwrite=True)
+    assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
+
+
+def test_largest_numbers(tmp_path):
+    ids = [2**31 - 1, -(2**31)]
+    edges = ibis.memtable(
+        {"src": ids, "dst": ids[::-1], "layer": ["A", "A"], "relationtype": [1, 1]}
+    )
+    m = Multiplex(edges)
+    m.save(tmp_path)
+    assert sorted(m.edges.src.to_list()) == sorted(ids)
+
+
+def test_too_large_vertex_id(ms, tmp_path):
+    vertices = ibis.memtable({"id": [1, 3_000_000_000], "period": [2020, 2020]})
+    with pytest.raises(ValueError, match="'id' contains 3000000000"):
+        MultiplexSeries(ms.edges, vertices).save(tmp_path)
+
+
+# reading one multiplex
+
+
+def test_read_multiplex(ms, tmp_path):
+    ms.save(tmp_path)
+    m = muxpack.read_multiplex(tmp_path / "2020")
+    assert m.period == 2020
+    assert m.layers() == ["A"]
+    assert m.to_csr_matrix().shape == (3, 3)
+    assert labels(m)[("A", 2)] == "A_2"
+    # the files are the same as those of a multiplex that is saved separately
+    m.save(tmp_path / "other")
+    assert muxpack.read_multiplex(tmp_path / "other").period == 2020
+
+
+def test_read_collapsed_multiplex(ms, tmp_path):
+    ms.collapse_to(tmp_path)
+    m = muxpack.read_multiplex(tmp_path)
+    assert m.period is None
+    assert m.edges.count().execute() == 4
+    assert m.vertices.count().execute() == 3
+
+
+def test_read_multiplex_without_optional_files(ms, tmp_path):
+    ms.get_multiplex(2020).save(tmp_path)
+    (tmp_path / "vertices.parquet").unlink()
+    (tmp_path / "relationtype.csv").unlink()
+    m = muxpack.read_multiplex(tmp_path)
+    assert m.vertices is None
+    assert m.relationtypes is None
+    assert m.to_csr_matrix().shape == (3, 3)
+
+
+def test_read_with_the_wrong_function(ms, tmp_path):
+    ms.save(tmp_path / "series")
+    with pytest.raises(FileNotFoundError, match="read_multiplexseries"):
+        muxpack.read_multiplex(tmp_path / "series")
+    with pytest.raises(FileNotFoundError, match="Use read_multiplex for"):
+        muxpack.read_multiplexseries(tmp_path / "series/2020")
+    for read in [muxpack.read_multiplex, muxpack.read_multiplexseries]:
+        with pytest.raises(FileNotFoundError, match="does not exist"):
+            read(tmp_path / "nope")

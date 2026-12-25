@@ -10,6 +10,22 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+def same_id_type(edges: Table) -> Table:
+    """
+    Give ``src`` and ``dst`` the same integer type, so that they can be combined.
+
+    Args:
+        - edges: table with ``src`` and ``dst`` columns.
+
+    Returns:
+        - The edges table. Both columns are ``int64`` if their types were different.
+    """
+    schema = edges.schema()
+    if schema["src"] == schema["dst"]:
+        return edges
+    return edges.cast({"src": "int64", "dst": "int64"})
+
+
 def vertex_ids_from_edges(edges: Table) -> Table:
     """
     Derive the vertex ids from an edge list.
@@ -20,6 +36,7 @@ def vertex_ids_from_edges(edges: Table) -> Table:
     Returns:
         - Table with a column ``id`` that contains each vertex once, sorted by ``id``.
     """
+    edges = same_id_type(edges)
     src = edges.select(id="src")
     dst = edges.select(id="dst")
     return src.union(dst, distinct=True).order_by("id")

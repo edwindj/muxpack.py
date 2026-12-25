@@ -41,6 +41,7 @@ Validation
 Input / Output
 --------------
 
+.. autofunction:: muxpack.read_multiplex
 .. autofunction:: muxpack.read_multiplexseries
 .. autofunction:: muxpack.save_multiplexseries
 .. autofunction:: muxpack.read_muxpack_json

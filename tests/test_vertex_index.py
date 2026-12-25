@@ -154,3 +154,13 @@ def test_typed_and_untyped_graph_describe_the_same_links(m):
     typed = m.to_typed_networkx()
     assert set(untyped.nodes) == set(typed.nodes)
     assert set(untyped.edges()) == set(typed.edges())
+
+
+def test_src_and_dst_with_different_types(edges):
+    E = edges.cast({"src": "int32"})
+    assert index_of(Multiplex(E)) == {10: 0, 20: 1, 30: 2, 40: 3}
+
+    ms = MultiplexSeries(E)
+    assert [M.shape for M, _period in ms.to_csr_matrices()] == [(4, 4), (4, 4)]
+    ms.update_vertices()
+    assert ms.vertices.count().execute() == 5

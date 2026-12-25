@@ -267,7 +267,8 @@ class Multiplex:
 
         Raises:
             - FileExistsError: if ``dir`` contains a network and ``overwrite`` is ``False``.
-            - ValueError: if there are no edges to save.
+            - ValueError: if there are no edges to save, or if an id, period or
+              relationtype does not fit in a 32-bit integer.
         """
         edges = self.edges
         vertices = self.vertices
