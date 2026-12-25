@@ -2,7 +2,6 @@ import ibis
 from muxpack import check_edges, check_vertices
 
 
-
 def test_layers():
     edges = ibis.memtable(
         {

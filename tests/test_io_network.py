@@ -60,9 +60,7 @@ def test_save_multiplex_period_none_preserves_all_rows():
             "relationtype": [1, 2, 1],
         }
     )
-    vertices = ibis.memtable(
-        {"id": [1, 2, 3, 4], "period": [2020, 2020, 2021, 2021]}
-    )
+    vertices = ibis.memtable({"id": [1, 2, 3, 4], "period": [2020, 2020, 2021, 2021]})
 
     with tempfile.TemporaryDirectory() as tmpdir:
         saved_edges, saved_vertices = muxio.save_multiplex(
