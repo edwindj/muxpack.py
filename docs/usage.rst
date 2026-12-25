@@ -84,3 +84,36 @@ You can also iterate all available multiplexes:
 
 	for period, m in ms.multiplexes():
 		 print(period, m)
+
+
+Save a network
+^^^^^^^^^^^^^^
+
+:meth:`muxpack.MultiplexSeries.save` writes the network to a directory, with the
+filters applied. It does not replace an existing network, unless you ask for it with
+``overwrite=True``.
+
+.. code-block:: python
+
+	ms.save("my_network")
+
+	ms.add_filter(periods=[2020])
+	ms.save("my_network", overwrite=True)
+
+.. warning::
+
+   ``overwrite=True`` replaces the whole network. In this example the other periods are
+   removed from disk. Other objects that were read from the same directory use the
+   new files from then on.
+
+The new network is first written to a temporary directory inside the target, so there must
+be enough disk space for both. If Python is stopped while saving, a directory with a name
+like ``.muxpack-x1y2z3`` can stay behind. Check that the network is complete before you
+delete it: if saving stopped while files were being moved, its subdirectory ``old`` contains
+parts of the original network.
+
+To add one period to a saved series, save it to a directory with the name of the period:
+
+.. code-block:: python
+
+	m2022.save("my_network/2022")

@@ -311,7 +311,7 @@ class MultiplexSeries:
             V = None
         return Multiplex(edges=E, vertices=V, period=period)
 
-    def collapse_to(self, dir: Path | str) -> None:
+    def collapse_to(self, dir: Path | str, overwrite: bool = False) -> None:
         """
         Collapse the multiplex series and save the result to disk.
         This is a convenience method equivalent to calling ``collapse()`` followed
@@ -319,22 +319,35 @@ class MultiplexSeries:
 
         Args:
             - dir: path to the directory where the collapsed Multiplex will be saved.
+            - overwrite: whether to replace a network that is already in ``dir``.
+
+        Raises:
+            - FileExistsError: if ``dir`` contains a network and ``overwrite`` is ``False``.
+            - ValueError: if there are no edges to save.
         """
         m = self.collapse()
-        return m.save(dir=dir)
+        m.save(dir=dir, overwrite=overwrite)
 
-    def save(self, dir: Path | str, **kw_args) -> None:
+    def save(self, dir: Path | str, overwrite: bool = False, **kw_args) -> None:
         """
         Save the multiplex series to disk.
-        The directory is created if it does not exist; existing files are overwritten.
+        The directory is created if it does not exist. If it already contains a network, that
+        is only replaced with ``overwrite=True``; the old network is then removed completely,
+        but other files in the directory are kept. It is safe to save to the directory that
+        the network was read from.
         Saving also evaluates the lazy ``edges`` and ``vertices`` expressions and
         updates them to point at the saved files, which can improve subsequent
         performance.
 
         Args:
             - dir: path to the directory where the MultiplexSeries will be saved.
+            - overwrite: whether to replace a network that is already in ``dir``.
             - **kw_args: additional keyword arguments forwarded to
               ``io.save_multiplexseries``.
+
+        Raises:
+            - FileExistsError: if ``dir`` contains a network and ``overwrite`` is ``False``.
+            - ValueError: if there are no edges to save.
         """
         edges = self.edges
         vertices = self.vertices
@@ -343,12 +356,16 @@ class MultiplexSeries:
             mp = MultiplexSeries(edges=self.edges)
             mp.update_vertices()
             vertices = mp.vertices
-        E, V = io.save_multiplexseries(
+        io.save_multiplexseries(
             edges=edges,
             vertices=vertices,
             relationtypes=relationtypes,
             dir=dir,
+            overwrite=overwrite,
             **kw_args,
         )
-        self.edges = E
-        self.vertices = V
+        saved = io.read_multiplexseries(dir)
+        self.edges = saved.edges
+        self.vertices = saved.vertices
+        # the file that relationtypes was read from may have been replaced
+        self.relationtypes = saved.relationtypes

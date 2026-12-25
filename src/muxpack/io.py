@@ -8,6 +8,7 @@ import ibis
 
 from .bipartite import Bipartite
 from .multiplexseries import MultiplexSeries
+from .storage import find_bipartite, replace_network
 from pathlib import Path
 import json
 import os
@@ -93,12 +94,45 @@ def filter_or_add_period(table: ibis.Table, period: int) -> ibis.Table:
     return table.mutate(period=ibis.literal(period, "int32"))
 
 
+def _write_multiplex(
+    edges: ibis.Table, vertices: ibis.Table, dir: Path, period: int | None, **kwargs
+) -> None:
+    """
+    Write the edges and vertices of one multiplex to an empty or new directory.
+    """
+    # We do a manual partitioning to have maximum control.
+    # alternative and potentially more efficient would be partitioning using
+    # duckdb, however, that would pose some problems:
+    # - Hive naming convention does not follow the muxpack specification
+    # - Hive partitioning removes columns that are partitioned.
+    if period is not None:
+        edges = filter_or_add_period(edges, period)
+        vertices = filter_or_add_period(vertices, period)
+
+    os.makedirs(dir, exist_ok=True)
+    vertices.to_parquet(dir / "vertices.parquet")
+
+    layers = edges[["layer"]].distinct().layer.to_list()
+    logger.info(f"layers: {layers}")
+    if len(layers) == 0:
+        raise ValueError("Cannot save a network without edges")
+
+    for layer in layers:
+        layer_dir = dir / "edges" / f"{layer}"
+        # TODO further partition?
+        os.makedirs(layer_dir, exist_ok=True)
+        E = edges.filter(_.layer == layer).order_by(["src", "relationtype", "dst"])
+        E.to_parquet_dir(layer_dir, **kwargs)
+        logger.info(f"\t\tSaved layer {layer}")
+
+
 def save_multiplex(
     edges: ibis.Table,
     vertices: ibis.Table,
     dir: Path | str,
     period: int | None,
     existing_data_behavior="delete_matching",
+    overwrite: bool = False,
     **kwargs,
 ) -> Tuple[ibis.Table, ibis.Table]:
     """
@@ -106,66 +140,38 @@ def save_multiplex(
     The directory and all sub-directories are created if they do not exist.
     Edges and vertices are not validated for consistency.
 
-    Parameters
-    ----------
-    edges
-        Edge table to save.
-    vertices
-        Vertex table to save.
-    dir
-        Root path where the multiplex will be saved.
-    period
-        Period for this multiplex. If ``None``, all rows in ``edges`` are written.
-        Otherwise only the rows of this period are written, and a ``period`` column is
-        added to tables that do not have one.
-    existing_data_behavior
-        Passed through to ``pyarrow.dataset.write_dataset``.
-    kwargs
-        Additional keyword arguments forwarded to
-        ``pyarrow.dataset.write_dataset``.
+    Args:
+        - edges: edge table to save.
+        - vertices: vertex table to save.
+        - dir: root path where the multiplex will be saved.
+        - period: period for this multiplex. If ``None``, all rows in ``edges`` are
+          written. Otherwise only the rows of this period are written, and a ``period``
+          column is added to tables that do not have one.
+        - existing_data_behavior: passed through to ``pyarrow.dataset.write_dataset``. It
+          has no effect on an existing network, use ``overwrite`` for that.
+        - overwrite: whether to replace a network that is already in ``dir``. Files that
+          are not part of a network are kept.
+        - **kwargs: additional keyword arguments forwarded to ``pyarrow.dataset.write_dataset``.
 
     Returns:
         - Tuple of ``(edges, vertices)`` table objects pointing to the saved files.
+
+    Raises:
+        - FileExistsError: if ``dir`` contains a network and ``overwrite`` is ``False``.
+        - ValueError: if there are no edges to save.
     """
-    E = edges
-    V = vertices
     dir = Path(dir)
 
     logger.info(f"Saving multiplex to {dir}...")
-
-    # We do a manual partitioning to have maximum control.
-    # alternative and potentially more efficient would be partitioning using
-    # duckdb, however, that would pose some problems:
-    # - Hive naming convention does not follow the muxpack specification
-    # - Hive partitioning removes columns that are partitioned.
-    os.makedirs(dir, exist_ok=True)
-
-    # writing vertices
-    vertices_file = dir / "vertices.parquet"
-    if period is not None:
-        V = filter_or_add_period(V, period)
-    V.to_parquet(vertices_file)
-
-    # writing edges
-    edges_dir = dir / "edges"
-
-    os.makedirs(edges_dir, exist_ok=True)
-    E_period = E
-    if period is not None:
-        E_period = filter_or_add_period(E, period)
-    layers = E_period[["layer"]].distinct().layer.to_list()
-    logger.info(f"layers: {layers}")
-    for layer in layers:
-        layer_dir = edges_dir / f"{layer}"
-        # TODO further partition?
-        os.makedirs(layer_dir, exist_ok=True)
-        E_period_layer = E_period.filter(_.layer == layer).order_by(
-            ["src", "relationtype", "dst"]
+    with replace_network(dir, overwrite) as new:
+        _write_multiplex(
+            edges,
+            vertices,
+            new,
+            period,
+            existing_data_behavior=existing_data_behavior,
+            **kwargs,
         )
-        E_period_layer.to_parquet_dir(
-            layer_dir, existing_data_behavior=existing_data_behavior, **kwargs
-        )
-        logger.info(f"\t\tSaved layer {layer}")
     logger.info("\tFinished saving")
 
     con = ibis.duckdb.connect()
@@ -180,6 +186,7 @@ def save_multiplexseries(
     dir: Path | str,
     relationtypes: ibis.Table | None = None,
     existing_data_behavior="delete_matching",
+    overwrite: bool = False,
     **kwargs,
 ) -> Tuple[ibis.Table, ibis.Table]:
     """
@@ -188,45 +195,58 @@ def save_multiplexseries(
     Edges and vertices are not validated for consistency.
 
     Args:
-
         - edges: edge table to save.
         - vertices: vertex table to save.
-        - relationtypes: optional relationtype metadata table to save at root level.
         - dir: root path where the network will be saved.
-        - existing_data_behavior: passed through to ``pyarrow.dataset.write_dataset``.
+        - relationtypes: optional relationtype metadata table to save at root level.
+        - existing_data_behavior: passed through to ``pyarrow.dataset.write_dataset``. It
+          has no effect on an existing network, use ``overwrite`` for that.
+        - overwrite: whether to replace a network that is already in ``dir``, including
+          all its periods. Files that are not part of a network are kept.
         - **kwargs: additional keyword arguments forwarded to ``pyarrow.dataset.write_dataset``.
 
     Returns:
         - Tuple of ``(edges, vertices)`` table objects pointing to the saved files.
+
+    Raises:
+        - FileExistsError: if ``dir`` contains a network and ``overwrite`` is ``False``.
+        - ValueError: if there are no edges to save.
     """
-
     dir = Path(dir)
-    os.makedirs(dir, exist_ok=True)
-    periods: list[int] = (
-        edges.select("period").distinct().order_by("period").period.to_list()
-    )
-    for period in periods:
-        E = edges.filter(edges.period == period)
-        V = vertices.filter(vertices.period == period)
-        speriod = f"{period}"
-        save_multiplex(
-            edges=E,
-            vertices=V,
-            dir=dir / speriod,
-            period=period,
-            existing_data_behavior=existing_data_behavior,
-            **kwargs,
-        )
 
-    if relationtypes is not None:
-        relationtypes.to_parquet(dir / "relationtypes.parquet")
+    logger.info(f"Saving multiplex series to {dir}...")
+    with replace_network(dir, overwrite) as new:
+        periods: list[int] = (
+            edges.select("period").distinct().order_by("period").period.to_list()
+        )
+        if len(periods) == 0:
+            raise ValueError("Cannot save a network without edges")
+
+        for period in periods:
+            _write_multiplex(
+                edges,
+                vertices,
+                new / f"{period}",
+                period,
+                existing_data_behavior=existing_data_behavior,
+                **kwargs,
+            )
+            logger.info(f"\tFinished saving period {period}")
+
+        if relationtypes is not None:
+            relationtypes.to_parquet(new / "relationtypes.parquet")
 
     mp = read_multiplexseries(dir)
     return mp.edges, mp.vertices
 
 
 def save_bipartite(
-    edges: ibis.Table, role_src: str, role_dst: str, relationtype: str, dir: Path | str
+    edges: ibis.Table,
+    role_src: str,
+    role_dst: str,
+    relationtype: str,
+    dir: Path | str,
+    overwrite: bool = False,
 ) -> None:
     """
     Save a bipartite graph to disk as a Parquet file plus a JSON metadata file.
@@ -237,17 +257,21 @@ def save_bipartite(
         - role_dst: column name used for the destination role.
         - relationtype: column name used for the relation type.
         - dir: path to the directory where the files will be saved.
+        - overwrite: whether to replace a bipartite graph that is already in ``dir``.
+
+    Raises:
+        - FileExistsError: if ``dir`` contains ``edges.parquet`` or ``metadata.json`` and
+          ``overwrite`` is ``False``.
     """
-    dir = Path(dir)
-    os.makedirs(dir, exist_ok=True)
-    edges.to_parquet(dir / "edges.parquet")
     json_content = {
         "role_src": role_src,
         "role_dst": role_dst,
         "relationtype": relationtype,
     }
-    with open(dir / "metadata.json", "w") as f:
-        json.dump(json_content, f)
+    with replace_network(Path(dir), overwrite, find=find_bipartite) as new:
+        edges.to_parquet(new / "edges.parquet")
+        with open(new / "metadata.json", "w") as f:
+            json.dump(json_content, f)
 
 
 def read_bipartite(dir: Path | str) -> Bipartite:

@@ -191,16 +191,24 @@ class Multiplex:
 
         return to_MultiDiGraph(self.edges, self._vertices_or_derived())
 
-    def save(self, dir: Path | str, **kw_args) -> None:
+    def save(self, dir: Path | str, overwrite: bool = False, **kw_args) -> None:
         """
         Save the multiplex to disk.
-        The directory is created if it does not exist; existing files are overwritten.
+        The directory is created if it does not exist. If it already contains a network, that
+        is only replaced with ``overwrite=True``; the old network is then removed completely,
+        but other files in the directory are kept. It is safe to save to the directory that
+        the network was read from.
         Saving also evaluates the lazy ``edges`` and ``vertices`` expressions and
         updates them to point at the saved files, which can improve subsequent performance.
 
         Args:
             - dir: path to the directory where the Multiplex will be saved.
+            - overwrite: whether to replace a network that is already in ``dir``.
             - **kw_args: additional keyword arguments forwarded to ``io.save_multiplex``.
+
+        Raises:
+            - FileExistsError: if ``dir`` contains a network and ``overwrite`` is ``False``.
+            - ValueError: if there are no edges to save.
         """
         edges = self.edges
         vertices = self.vertices
@@ -213,6 +221,7 @@ class Multiplex:
             vertices=vertices,
             dir=dir,
             period=period,
+            overwrite=overwrite,
             **kw_args,
         )
         self.edges = edges

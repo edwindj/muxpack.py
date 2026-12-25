@@ -44,6 +44,8 @@ Items marked * seem to give the most value for the effort.
 - [ ] * Test files shared with the R package, so that both read each other's output
 - [ ] Write a format version to disk, so that the layout can change later
 - [ ] Write the JSON description as well as read it
+- [ ] Let `read_multiplexseries` only read directories named after a period. It now also reads
+      a separate network in a subdirectory, such as `<dir>/other/edges`
 - [ ] Append a period to an existing series without rewriting it
 - [ ] Partition large layers further (existing TODO in the code)
 - [ ] Export to igraph, graph-tool or PyTorch Geometric as optional extras

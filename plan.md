@@ -222,14 +222,14 @@ users who need the full multigraph. It is built from the edges table: vertex ids
 one edge per row, with `layer`, `relationtype` and `weight` as edge attributes and extra
 vertex columns as node attributes.
 
-### 3.3 Saving leaves old data behind
+### 3.3 Saving leaves old data behind (done)
 
 Saving a filtered series over an existing one keeps periods and layers that are no longer
 in the data; they reappear on the next read. The docstring says existing files are
 overwritten.
 
 **Fix:** raise an error if the directory already contains a network, unless
-`overwrite=True`. Then write to a temporary directory next to the target and swap it in.
+`overwrite=True`. Then write to a temporary directory inside the target and swap it in.
 That also protects a network that is being saved over its own source: this worked in a
 test with 3 million edges, but an interrupted save could destroy the only copy.
 

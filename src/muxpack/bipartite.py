@@ -78,7 +78,7 @@ class Bipartite:
         E = E.select(["src", "dst", "relationtype"])
         return E
 
-    def save(self, dir: Path | str) -> None:
+    def save(self, dir: Path | str, overwrite: bool = False) -> None:
         """
         Save the bipartite graph to disk.
         Edges are saved as a Parquet file and metadata (``role_src``, ``role_dst``,
@@ -87,6 +87,11 @@ class Bipartite:
 
         Args:
             - dir: path to the directory where the BiPartite graph will be saved.
+            - overwrite: whether to replace a bipartite graph that is already in ``dir``.
+
+        Raises:
+            - FileExistsError: if ``dir`` contains a bipartite graph and ``overwrite`` is
+              ``False``.
         """
         io.save_bipartite(
             edges=self.edges,
@@ -94,6 +99,7 @@ class Bipartite:
             role_dst=self.role_dst,
             relationtype=self.relationtype,
             dir=dir,
+            overwrite=overwrite,
         )
         bp = io.read_bipartite(dir=dir)
         self.edges = bp.edges

@@ -32,8 +32,9 @@ not reformat or clean up unrelated code along the way.
 - Methods that change the object (`add_filter`, `update_*`, `save`) work in place
   and return `None`. Others return a new object or table.
 - Yield `(value, period)` from an iterator when producing one large result per period.
-- `save` functions create directories, overwrite existing data, and return tables
-  that point at the saved files.
+- `save` functions create directories, replace an existing network only with
+  `overwrite=True`, and write through `storage.replace_network`, so that a failed save
+  never damages existing data. Never delete files that muxpack did not write.
 
 ### Data vocabulary
 

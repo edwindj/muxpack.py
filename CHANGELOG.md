@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- `save` no longer writes over an existing network, but raises a `FileExistsError`. Use
+  `overwrite=True` to replace the network. **Scripts that save to the same directory more
+  than once need this argument.** It applies to `Multiplex`, `MultiplexSeries`, `Bipartite`,
+  `collapse_to` and the `save_*` functions.
+- Saving a network without edges raises a `ValueError`.
+
+### Fixed
+
+- Replacing a network now removes periods, layers and relationtypes that are no longer in
+  the data. Before, these reappeared when the network was read again.
+- If saving fails, the existing network stays intact. This also makes it safe to save a
+  network to the directory it was read from.
+
 ## 1.0.1 (2026-12-25)
 
 This release fixes several crashes in version 1.0.0. Upgrading is recommended.
