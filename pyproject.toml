@@ -25,7 +25,7 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://codeberg.org/CBS-Networktools/muxpack.py"
-Documentation = "https://readthedocs.org"
+Documentation = "https://muxpack.readthedocs.io"
 Repository = "https://codeberg.org/CBS-Networktools/muxpack.py"
 "Bug Tracker" = "https://codeberg.org/CBS-Networktools/muxpack.py/issues"
 
@@ -43,6 +43,7 @@ dev = [
     "ruff>=0.15.4",
 ]
 docs = [
+    "myst-nb>=1.4.0",
     "sphinx>=7.4,<9.0",
     "sphinx-rtd-theme>=3.0.0",
 ]

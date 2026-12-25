@@ -16,5 +16,6 @@ on disk and only load the necessary parts into memory, making it suitable for la
    :maxdepth: 4
    :caption: Contents:
    
+   introduction
    usage
    api

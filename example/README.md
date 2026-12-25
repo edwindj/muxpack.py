@@ -7,6 +7,7 @@ population.
 
 - `data/`: the network in the muxpack directory layout, for `read_multiplexseries`
 - `data_json/`: the same network described by JSON files, for `read_muxpackseries_json`
+- `introduction.ipynb`: a notebook that shows the basic functionality
 - `example.py`: a short example, run with `uv run python example/example.py`
 
 The network has 1,500 vertices, the periods 2020 and 2021, and the layers `family`,

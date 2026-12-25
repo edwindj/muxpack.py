@@ -17,6 +17,9 @@ conclusions about a real population.
 
 ## Documentation
 
+The documentation is at <https://muxpack.readthedocs.io>. Start with the
+[introduction notebook](example/introduction.ipynb).
+
 Build docs locally using the same dependency path as Read the Docs:
 
 ```bash

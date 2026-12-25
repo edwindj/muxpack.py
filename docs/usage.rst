@@ -9,6 +9,16 @@ It also provides a idiomatic directory structure for storing multiplex networks 
 :func:`muxpack.read_multiplexseries` function to load a multiplex series from disk.
 See https://codeberg.org/CBS-Networktools/muxpack.py
 
+Example data
+------------
+
+.. note::
+
+   The example network in ``example/data`` in the repository is **synthetic**. It was produced by a
+   data generator and does not describe real people. The identifiers in it, including
+   the ``rinpersoon`` and ``rinpersoons`` columns, are made up. Use it to try out the
+   package, not to draw conclusions about a real population.
+
 Basic Examples
 --------------
 
