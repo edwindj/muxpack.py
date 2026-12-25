@@ -33,8 +33,9 @@ def find_network(dir: Path) -> list[Path]:
     paths = [
         parent / name
         for parent in [dir, *periods]
-        for name in ["edges", "vertices.parquet"]
+        for name in ["edges", "vertices.parquet", "relationtype.csv"]
     ]
+    # written by muxpack.py up to 1.0.1
     paths += [dir / "relationtypes.parquet", dir / "relationtypes.csv"]
     return [path for path in paths if os.path.lexists(path)]
 

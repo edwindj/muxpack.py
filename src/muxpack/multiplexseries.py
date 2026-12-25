@@ -8,6 +8,7 @@ import ibis
 from ibis import _
 
 from .networkx import to_MultiDiGraph
+from .relationtypes import default_relationtypes
 from .to_csr_matrix import (
     resolve_weight,
     to_csr_matrix,
@@ -218,17 +219,7 @@ class MultiplexSeries:
         A ``label`` column is constructed as ``"<layer>_<relationtype>"``.
         ``self.relationtypes`` is updated in place.
         """
-        relationtypes = (
-            self.edges.select(self.edges.relationtype, self.edges.layer)
-            .distinct()
-            .order_by("layer", "relationtype")
-            .to_pandas()
-            .assign(
-                label=lambda df: (
-                    df["layer"].astype(str) + "_" + df["relationtype"].astype(str)
-                )
-            )
-        )
+        relationtypes = default_relationtypes(self.edges)
         logger.debug(
             f"Updated relationtypes table with {len(relationtypes)} unique relationtypes."
         )
@@ -249,7 +240,12 @@ class MultiplexSeries:
             V_y = self.vertices.filter(self.vertices.period == period)
         else:
             V_y = None
-        return Multiplex(edges=E_y, vertices=V_y, period=period)
+        return Multiplex(
+            edges=E_y,
+            vertices=V_y,
+            period=period,
+            relationtypes=self.relationtypes,
+        )
 
     def multiplexes(self) -> list[Tuple[int, Multiplex]]:
         """
@@ -374,7 +370,12 @@ class MultiplexSeries:
             V = self.vertices.select("id").distinct()
         else:
             V = None
-        return Multiplex(edges=E, vertices=V, period=period)
+        return Multiplex(
+            edges=E,
+            vertices=V,
+            period=period,
+            relationtypes=self.relationtypes,
+        )
 
     def collapse_to(self, dir: Path | str, overwrite: bool = False) -> None:
         """

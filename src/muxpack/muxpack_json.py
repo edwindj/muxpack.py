@@ -2,6 +2,7 @@
 
 from .multiplexseries import MultiplexSeries
 from .multiplex import Multiplex
+from .relationtypes import read_relationtypes
 import ibis
 
 from pathlib import Path
@@ -61,7 +62,7 @@ def read_muxpack_json(path: str | Path, period: int | None = None):
     Raises:
         ValueError: If the file has another type, or does not list any layers.
     """
-    vertices, layers, _relationtypes = extract_muxpack_json(path)
+    vertices, layers, relationtypes_file = extract_muxpack_json(path)
 
     con = ibis.duckdb.connect()
     logger.info(f"Loading edges from {layers}...")
@@ -74,8 +75,15 @@ def read_muxpack_json(path: str | Path, period: int | None = None):
         logger.info(f"No vertices found at {vertices}")
         vertices = None
 
-    # TODO relationtypes are not used yet, because Multiplex cannot store them
-    m = Multiplex(edges=edges, vertices=vertices, period=period)
+    if Path(relationtypes_file).exists():
+        relationtypes = read_relationtypes(con, [relationtypes_file])
+    else:
+        logger.info(f"No relationtypes found at {relationtypes_file}")
+        relationtypes = None
+
+    m = Multiplex(
+        edges=edges, vertices=vertices, period=period, relationtypes=relationtypes
+    )
     return m
 
 
@@ -128,7 +136,7 @@ def read_muxpackseries_json(path: str | Path, periods: list[int] | None = None):
     logger.info(f"Loading edges from {ledges}...")
     edges = con.read_parquet(ledges, table_name="edges")
 
-    relationtypes = con.read_csv(lrelationtypes, table_name="relationtypes").distinct()
+    relationtypes = read_relationtypes(con, lrelationtypes)
 
     m = MultiplexSeries(edges, vertices, relationtypes)
     return m

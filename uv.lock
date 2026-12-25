@@ -729,6 +729,8 @@ dependencies = [
     { name = "duckdb" },
     { name = "ibis-framework", extra = ["duckdb"] },
     { name = "networkx" },
+    { name = "pandas" },
+    { name = "pyarrow" },
     { name = "scipy" },
 ]
 
@@ -749,6 +751,8 @@ requires-dist = [
     { name = "duckdb", specifier = "<2" },
     { name = "ibis-framework", extras = ["duckdb"], specifier = ">=12.0.0" },
     { name = "networkx", specifier = ">=3.5" },
+    { name = "pandas", specifier = ">=2.2" },
+    { name = "pyarrow", specifier = ">=21" },
     { name = "scipy", specifier = ">=1.17.1" },
 ]
 

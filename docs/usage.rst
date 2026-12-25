@@ -27,7 +27,10 @@ Read a ``MultiplexSeries``
 
 Use :func:`muxpack.read_multiplexseries` to load a multiplex series from a
 directory. The directory is expected to contain a folder for each period with
-``edges/**/*.parquet`` files and optional ``vertices.parquet`` files.
+``edges/**/*.parquet`` files, and optional ``vertices.parquet`` and ``relationtype.csv``
+files. This is the `MuxPack format
+<https://codeberg.org/CBS-Networktools/MuxPack-Network-Data-Format>`_, which the R package
+uses as well.
 
 .. code-block:: python
 
@@ -40,6 +43,12 @@ directory. The directory is expected to contain a folder for each period with
 	print(ms)
 	print(ms.periods())
 	print(ms.layers())
+
+The table ``ms.relationtypes`` explains the codes in the column ``relationtype``:
+
+.. code-block:: python
+
+	print(ms.relationtypes.to_pandas())
 
 
 Add a filter

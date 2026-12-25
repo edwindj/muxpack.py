@@ -60,7 +60,7 @@ def test_overwrite_removes_old_periods_and_layers(ms, tmp_path):
     saved = muxpack.read_multiplexseries(tmp_path)
     assert saved.periods() == [2021]
     assert saved.layers() == ["A"]
-    assert saved.relationtypes is None
+    assert saved.relationtypes.to_pandas().label.tolist() == ["A_1"]
     assert sorted(path.name for path in tmp_path.iterdir()) == ["2021"]
 
 
@@ -79,7 +79,8 @@ def test_overwrite_source_directory(ms, tmp_path):
 def test_overwrite_replaces_legacy_relationtypes(ms, tmp_path):
     ms.save(tmp_path)
     ms.relationtypes.to_csv(tmp_path / "relationtypes.csv")
-    (tmp_path / "relationtypes.parquet").unlink()
+    for file in tmp_path.glob("*/relationtype.csv"):
+        file.unlink()
 
     m = muxpack.read_multiplexseries(tmp_path)
     m.save(tmp_path, overwrite=True)
@@ -89,7 +90,7 @@ def test_overwrite_replaces_legacy_relationtypes(ms, tmp_path):
 
 def test_overwrite_keeps_other_files(ms, tmp_path):
     ms.save(tmp_path)
-    other = ["notes.txt", "2020/relationtype.csv", "other/edges/data.txt"]
+    other = ["notes.txt", "2020/notes.txt", "other/edges/data.txt"]
     for name in other:
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text("keep")
@@ -138,8 +139,8 @@ def test_failed_write_keeps_existing_network(ms, tmp_path, monkeypatch):
     assert content(tmp_path) == before
 
 
-# 5 paths are moved away (2 per period and relationtypes), and then 5 new ones moved in
-@pytest.mark.parametrize("failing_move", range(1, 11))
+# 6 paths are moved away (3 per period), and then 6 new ones are moved in
+@pytest.mark.parametrize("failing_move", range(1, 13))
 def test_failed_move_restores_existing_network(ms, tmp_path, monkeypatch, failing_move):
     ms.save(tmp_path)
     before = content(tmp_path)

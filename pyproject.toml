@@ -22,6 +22,8 @@ dependencies = [
     "duckdb<2",
     "ibis-framework[duckdb]>=12.0.0",
     "networkx>=3.5",
+    "pandas>=2.2",
+    "pyarrow>=21",
     "scipy>=1.17.1",
 ]
 

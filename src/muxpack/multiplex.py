@@ -11,6 +11,7 @@ from .check import check_edges, check_vertices
 from pathlib import Path
 from . import io
 from .networkx import to_MultiDiGraph, to_typed_MultiDiGraph
+from .relationtypes import read_relationtypes
 from .to_csr_matrix import (
     idx_to_csr_matrix,
     resolve_weight,
@@ -42,11 +43,15 @@ class Multiplex:
 
     period: int | None
 
+    #: Describes the relationtypes. This is a table with columns "layer", "relationtype" and "label", or None.
+    relationtypes: ibis.Table | None
+
     def __init__(
         self,
         edges: ibis.Table,
         vertices: ibis.Table | None = None,
         period: int | None = None,
+        relationtypes: ibis.Table | None = None,
     ) -> None:
         """
         Initialize a multiplex with the given edges and vertices tables.
@@ -56,6 +61,8 @@ class Multiplex:
             - vertices: table with column ``id`` and optional additional columns. If
               ``None``, conversions derive the vertices from the edges.
             - period: the period this multiplex belongs to, or ``None`` if not applicable.
+            - relationtypes: optional table with columns ``layer``, ``relationtype``,
+              ``label``, and optional additional columns.
 
         Raises:
             - ValueError: if the edges table does not satisfy the required schema.
@@ -70,6 +77,7 @@ class Multiplex:
         self.period = period
         self.edges = edges
         self.vertices = vertices
+        self.relationtypes = relationtypes
 
     def _vertices_or_derived(self) -> ibis.Table:
         """
@@ -273,7 +281,11 @@ class Multiplex:
             dir=dir,
             period=period,
             overwrite=overwrite,
+            relationtypes=self.relationtypes,
             **kw_args,
         )
         self.edges = edges
         self.vertices = vertices
+        # the file that relationtypes was read from may have been replaced
+        con = edges.get_backend()
+        self.relationtypes = read_relationtypes(con, [Path(dir) / "relationtype.csv"])

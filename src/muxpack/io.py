@@ -5,9 +5,15 @@ such as :class:`muxpack.Multiplex` and :class:`muxpack.MultiplexSeries`.
 """
 
 import ibis
+import pandas as pd
 
 from .bipartite import Bipartite
 from .multiplexseries import MultiplexSeries
+from .relationtypes import (
+    complete_relationtypes,
+    find_relationtypes,
+    write_relationtypes,
+)
 from .storage import find_bipartite, replace_network
 from pathlib import Path
 import json
@@ -31,6 +37,10 @@ def read_multiplexseries(dir: Path | str) -> MultiplexSeries:
                     <layer>/
                         *.parquet
                 vertices.parquet
+                relationtype.csv
+
+    Relationtypes in ``relationtypes.parquet`` or ``relationtypes.csv`` in the root
+    directory, as written by older versions of muxpack, are read as well.
 
     Args:
         - dir: path to the root directory containing the Parquet files.
@@ -60,19 +70,7 @@ def read_multiplexseries(dir: Path | str) -> MultiplexSeries:
     else:
         logger.info("No vertices found")
 
-    relationtypes = None
-    relationtypes_file = dir / "relationtypes.parquet"
-    legacy_relationtypes_file = dir / "relationtypes.csv"
-    if relationtypes_file.exists():
-        relationtypes = con.read_parquet(
-            str(relationtypes_file), table_name="relationtypes"
-        )
-    elif legacy_relationtypes_file.exists():
-        relationtypes = con.read_csv(
-            str(legacy_relationtypes_file), table_name="relationtypes"
-        )
-    else:
-        logger.info("No relationtypes found")
+    relationtypes = find_relationtypes(con, dir)
 
     m = MultiplexSeries(edges=edges, vertices=vertices, relationtypes=relationtypes)
     return m
@@ -95,7 +93,12 @@ def filter_or_add_period(table: ibis.Table, period: int) -> ibis.Table:
 
 
 def _write_multiplex(
-    edges: ibis.Table, vertices: ibis.Table, dir: Path, period: int | None, **kwargs
+    edges: ibis.Table,
+    vertices: ibis.Table,
+    relationtypes: pd.DataFrame,
+    dir: Path,
+    period: int | None,
+    **kwargs,
 ) -> None:
     """
     Write the edges and vertices of one multiplex to an empty or new directory.
@@ -111,18 +114,21 @@ def _write_multiplex(
 
     os.makedirs(dir, exist_ok=True)
     vertices.to_parquet(dir / "vertices.parquet")
+    write_relationtypes(relationtypes, dir)
 
     layers = edges[["layer"]].distinct().layer.to_list()
     logger.info(f"layers: {layers}")
     if len(layers) == 0:
         raise ValueError("Cannot save a network without edges")
 
+    # the specification requires numbered files, with the edges sorted by src
+    options = {"basename_template": "{i}.parquet", "preserve_order": True, **kwargs}
     for layer in layers:
         layer_dir = dir / "edges" / f"{layer}"
         # TODO further partition?
         os.makedirs(layer_dir, exist_ok=True)
         E = edges.filter(_.layer == layer).order_by(["src", "relationtype", "dst"])
-        E.to_parquet_dir(layer_dir, **kwargs)
+        E.to_parquet_dir(layer_dir, **options)
         logger.info(f"\t\tSaved layer {layer}")
 
 
@@ -133,6 +139,7 @@ def save_multiplex(
     period: int | None,
     existing_data_behavior="delete_matching",
     overwrite: bool = False,
+    relationtypes: ibis.Table | None = None,
     **kwargs,
 ) -> Tuple[ibis.Table, ibis.Table]:
     """
@@ -151,6 +158,9 @@ def save_multiplex(
           has no effect on an existing network, use ``overwrite`` for that.
         - overwrite: whether to replace a network that is already in ``dir``. Files that
           are not part of a network are kept.
+        - relationtypes: optional table that describes the relationtypes, with columns
+          ``layer``, ``relationtype`` and ``label``. Relationtypes that are missing get a
+          default label.
         - **kwargs: additional keyword arguments forwarded to ``pyarrow.dataset.write_dataset``.
 
     Returns:
@@ -167,6 +177,7 @@ def save_multiplex(
         _write_multiplex(
             edges,
             vertices,
+            complete_relationtypes(edges, relationtypes),
             new,
             period,
             existing_data_behavior=existing_data_behavior,
@@ -198,7 +209,9 @@ def save_multiplexseries(
         - edges: edge table to save.
         - vertices: vertex table to save.
         - dir: root path where the network will be saved.
-        - relationtypes: optional relationtype metadata table to save at root level.
+        - relationtypes: optional table that describes the relationtypes, with columns
+          ``layer``, ``relationtype`` and ``label``. Relationtypes that are missing get a
+          default label. The table is saved with every period.
         - existing_data_behavior: passed through to ``pyarrow.dataset.write_dataset``. It
           has no effect on an existing network, use ``overwrite`` for that.
         - overwrite: whether to replace a network that is already in ``dir``, including
@@ -222,19 +235,18 @@ def save_multiplexseries(
         if len(periods) == 0:
             raise ValueError("Cannot save a network without edges")
 
+        described = complete_relationtypes(edges, relationtypes)
         for period in periods:
             _write_multiplex(
                 edges,
                 vertices,
+                described,
                 new / f"{period}",
                 period,
                 existing_data_behavior=existing_data_behavior,
                 **kwargs,
             )
             logger.info(f"\tFinished saving period {period}")
-
-        if relationtypes is not None:
-            relationtypes.to_parquet(new / "relationtypes.parquet")
 
     mp = read_multiplexseries(dir)
     return mp.edges, mp.vertices

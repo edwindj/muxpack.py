@@ -8,6 +8,7 @@
   row and column of a matrix.
 - `to_typed_networkx()` for `Multiplex` and `MultiplexSeries`: a graph with vertex ids as
   nodes, that keeps every edge with its layer, relationtype and other columns.
+- `Multiplex` has a table `relationtypes`, as `MultiplexSeries` already had.
 
 ### Changed
 
@@ -16,6 +17,8 @@
   than once need this argument.** It applies to `Multiplex`, `MultiplexSeries`, `Bipartite`,
   `collapse_to` and the `save_*` functions.
 - Saving a network without edges raises a `ValueError`.
+- `save` no longer writes `relationtypes.parquet`, and describes all relationtypes, also if
+  `relationtypes` is `None`.
 - `outdegree()` includes vertices without outgoing edges, with 0, and is sorted by `id`.
 - `MultiplexSeries.collapse()` keeps `weight`, summed over the merged edges. Before, weights
   were dropped.
@@ -27,6 +30,12 @@
 
 ### Fixed
 
+- Saved networks now follow the
+  [MuxPack specification](https://codeberg.org/CBS-Networktools/MuxPack-Network-Data-Format)
+  for file names and relationtypes: every period has a `relationtype.csv`, and edges are in
+  `0.parquet` instead of `part-0.parquet`. The R package did not accept networks without these.
+- Relationtypes are read from `relationtype.csv` in each period, and no longer ignored by
+  `read_muxpack_json`. Networks saved by earlier versions can still be read.
 - Replacing a network now removes periods, layers and relationtypes that are no longer in
   the data. Before, these reappeared when the network was read again.
 - The matrix positions and the NetworkX nodes of a `Multiplex` could differ from each other.

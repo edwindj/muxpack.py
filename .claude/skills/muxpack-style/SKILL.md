@@ -47,8 +47,10 @@ Use these names; do not invent synonyms (no `year`, `source`, `target`, `type`).
 | relationtypes | `relationtype`, `layer`, `label` |
 
 `layer` is a string; ids, `period` and `relationtype` are integers.
-On disk: `<period>/edges/<layer>/*.parquet`, `<period>/vertices.parquet`, and
-`relationtypes.parquet` at the root. Edges are sorted by `src, relationtype, dst`.
+On disk: `<period>/edges/<layer>/<number>.parquet`, `<period>/vertices.parquet` and
+`<period>/relationtype.csv`. Edges are sorted by `src, relationtype, dst`. The
+[MuxPack specification](https://codeberg.org/CBS-Networktools/MuxPack-Network-Data-Format)
+decides on the format, and the R package must be able to read what muxpack.py writes.
 
 ### Example data
 

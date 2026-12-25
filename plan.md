@@ -4,8 +4,8 @@ Written on 2026-12-25 for the maintainers, based on commit `baded47`.
 Ideas that are not planned yet are in [TODO.md](TODO.md).
 
 **Status (2026-12-25):** phases 1 and 2 are done, except for the open points in 1.4. The
-descriptions below show the situation before those fixes. From phase 3,
-3.1 to 3.3 are done. Still open: 3.4, 3.5, phase 4 and the rest of phase 5.
+descriptions below show the situation before those fixes. Phase 3
+is done, except for the integer types in 3.4. Phase 4 and the rest of phase 5 are open.
 
 ## Summary
 
@@ -110,7 +110,7 @@ commented-out options.
 - (done) Add a `LICENSE` file and `license` field; there is currently neither.
 - (done) `Documentation` points to the readthedocs.org homepage; link to the real docs.
 - (done) `docs/conf.py` says release `0.1.0`; read it from the package metadata.
-- Declare `pyarrow` and `pandas`, or keep relying on `ibis-framework[duckdb]` knowingly.
+- (done) Declare `pyarrow` and `pandas`, which the code uses directly.
 - (done) Remove "do not use for serious work" from the README: the package is usable.
 
 ## Phase 2: workflows that crash
@@ -232,15 +232,19 @@ overwritten.
 That also protects a network that is being saved over its own source: this worked in a
 test with 3 million edges, but an interrupted save could destroy the only copy.
 
-### 3.4 Relationtypes get lost
+### 3.4 Relationtypes get lost (done)
 
-- The example data stores `relationtype.csv` per period. `read_multiplexseries` only looks
-  for `relationtypes.parquet` or `.csv` in the root, so it returns `None`.
-- `read_muxpack_json` reads the relationtypes and then discards them, because
-  `Multiplex` has no place for them.
+`read_multiplexseries` did not read the `relationtype.csv` of each period, and
+`read_muxpack_json` discarded the relationtypes. The
+[MuxPack specification](https://codeberg.org/CBS-Networktools/MuxPack-Network-Data-Format)
+requires that file in every period, and `edges/<layer>/<number>.parquet` as file names.
+Muxpack.py now writes both, and still reads the older `relationtypes.parquet` and
+`relationtypes.csv` in the root.
 
-**Fix:** agree on the file name and location with the R package and the format
-specification, read both forms, and add `relationtypes` to `Multiplex`.
+**Still open:** the specification requires 32-bit integers for `src`, `dst`, `id`,
+`relationtype` and `period`. Networks made from Python data are written with 64 bits; data
+that is read from a valid network stays 32-bit. Decide whether `save` converts them, and
+what it does with ids that do not fit.
 
 ### 3.5 Smaller inconsistencies (done)
 
