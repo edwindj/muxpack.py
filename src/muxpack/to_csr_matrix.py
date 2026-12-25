@@ -3,7 +3,7 @@
 import ibis
 from ibis import row_number, Table, _
 from scipy.sparse import csr_matrix
-from typing import Tuple, Iterator
+from collections.abc import Iterator
 
 import logging
 
@@ -235,7 +235,7 @@ def to_csr_matrix(
 
 def to_period_csr_matrix(
     edges: Table, vertices: Table, periods: list[int] | None = None
-) -> Iterator[Tuple[csr_matrix, int]]:
+) -> Iterator[tuple[csr_matrix, int]]:
     """
     Make a sparse adjacency matrix for each period from tables.
 

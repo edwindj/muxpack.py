@@ -55,7 +55,7 @@ def test_add_filter_src_dst(simple):
 
     E = m.edges.to_pandas()
     assert len(E) == 2
-    # assert(E[["src"]] == [1,1])
+    assert E.src.to_list() == [1, 1]
 
 
 def test_add_filter_rejects_non_dict_layers(simple):

@@ -2,17 +2,16 @@ import ibis
 from muxpack import check_edges, check_vertices
 
 
-def test_layers():
+def test_edges_require_layer():
     edges = ibis.memtable(
         {
             "src": [1, 2, 2, 1],
             "dst": [2, 3, 4, 2],
-            # "layer": ["A", "B", "A", "B"],
             "relationtype": [1, 2, 1, 2],
             "weight": [0.1, 1.2, 1.4, 1.5],
         }
     )
-    # layer is missing
+    # the column layer is missing
     assert not check_edges(edges)
 
 

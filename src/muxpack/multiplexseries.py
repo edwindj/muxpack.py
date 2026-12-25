@@ -21,7 +21,7 @@ from pathlib import Path
 from . import io
 from .multiplex import Multiplex
 import logging
-from typing import Iterator, Tuple
+from collections.abc import Iterator
 from scipy.sparse import csr_matrix
 import networkx as nx
 
@@ -180,7 +180,7 @@ class MultiplexSeries:
         self,
         periods: list[int] | None = None,
         use_weight: bool | str | ibis.Value | ibis.Deferred = False,
-    ) -> Iterator[Tuple[csr_matrix, int]]:
+    ) -> Iterator[tuple[csr_matrix, int]]:
         """
         Make a sparse adjacency matrix for each period.
 
@@ -233,7 +233,7 @@ class MultiplexSeries:
 
     def to_networkx(
         self, periods: list[int] | None = None
-    ) -> Iterator[Tuple[nx.MultiDiGraph, int]]:
+    ) -> Iterator[tuple[nx.MultiDiGraph, int]]:
         """
         Make an untyped NetworkX graph for each period.
 
@@ -266,7 +266,7 @@ class MultiplexSeries:
 
     def to_typed_networkx(
         self, periods: list[int] | None = None
-    ) -> Iterator[Tuple[nx.MultiDiGraph, int]]:
+    ) -> Iterator[tuple[nx.MultiDiGraph, int]]:
         """
         Make a NetworkX graph for each period that keeps layers and relationtypes.
 
@@ -372,7 +372,7 @@ class MultiplexSeries:
             relationtypes=self.relationtypes,
         )
 
-    def multiplexes(self) -> list[Tuple[int, Multiplex]]:
+    def multiplexes(self) -> list[tuple[int, Multiplex]]:
         """
         Get the networks of all periods, for use in a loop.
 

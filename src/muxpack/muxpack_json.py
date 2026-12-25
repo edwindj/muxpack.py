@@ -29,7 +29,7 @@ def _extract_muxpack_json(path: str | Path) -> tuple[str, list[str], str]:
     logger.info(f"Loading file paths from {path}...")
 
     path = Path(path)
-    with open(path, "r", encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         data = json.load(f)
 
     if not data["type"] == "muxpack":
@@ -139,7 +139,7 @@ def read_muxpackseries_json(
     """
     path = Path(path)
     dir = path.parent
-    with open(path, "r", encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         data = json.load(f)
 
     if not data["type"] == "muxpackseries":

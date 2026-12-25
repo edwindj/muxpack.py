@@ -22,11 +22,6 @@ def simple_mps() -> Iterator[muxpack.MultiplexSeries]:
     yield m
 
 
-# def test_load_data():
-#     mp = muxpack.load_network("data")
-#     assert mp is not None
-
-
 def test_save_data(simple_mps):
     with tempfile.TemporaryDirectory() as tmpdir:
         mp = muxpack.MultiplexSeries(simple_mps.edges, simple_mps.vertices)
@@ -47,7 +42,6 @@ def test_save_data(simple_mps):
 
         assert V1.ndim == V2.ndim
         assert len(V1) == len(V2)
-        # assert(mp.edges.to_pandas().count() == mp2.edges.to_pandas().count())
 
 
 def test_save_multiplex_period_none_preserves_all_rows():

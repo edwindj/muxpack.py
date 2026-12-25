@@ -21,7 +21,6 @@ from pathlib import Path
 import json
 import os
 import logging
-from typing import Tuple
 from ibis import _
 
 logger = logging.getLogger(__name__)
@@ -263,7 +262,7 @@ def save_multiplex(
     overwrite: bool = False,
     relationtypes: ibis.Table | None = None,
     **kwargs,
-) -> Tuple[ibis.Table, ibis.Table]:
+) -> tuple[ibis.Table, ibis.Table]:
     """
     Save tables as a network of one period. ``Multiplex.save`` is usually easier.
 
@@ -329,7 +328,7 @@ def save_multiplexseries(
     existing_data_behavior: str = "delete_matching",
     overwrite: bool = False,
     **kwargs,
-) -> Tuple[ibis.Table, ibis.Table]:
+) -> tuple[ibis.Table, ibis.Table]:
     """
     Save tables as a network with several periods. ``MultiplexSeries.save`` is usually easier.
 
@@ -452,7 +451,7 @@ def read_bipartite(dir: Path | str) -> Bipartite:
     """
     dir = Path(dir)
     edges = ibis.read_parquet(dir / "edges.parquet")
-    with open(dir / "metadata.json", "r") as f:
+    with open(dir / "metadata.json") as f:
         metadata = json.load(f)
     role_src = metadata["role_src"]
     role_dst = metadata["role_dst"]
