@@ -91,3 +91,24 @@ html_static_path = []
 # https://www.sphinx-doc.org/en/master/usage/extensions/todo.html#configuration
 
 todo_include_todos = True
+
+
+# -- Docstring style -----------------------------------------------------------
+
+
+def remove_dashes(app, what, name, obj, options, lines):
+    """
+    Remove the dashes before parameters and exceptions in docstrings.
+    Napoleon does not know this style, and shows the dash as a part of the name.
+    """
+    in_section = False
+    for i, line in enumerate(lines):
+        if line and not line.startswith(" "):
+            in_section = line in ("Args:", "Raises:")
+        elif in_section and line.startswith("    - "):
+            lines[i] = "    " + line[len("    - ") :]
+
+
+def setup(app):
+    # before napoleon, which has the default priority of 500
+    app.connect("autodoc-process-docstring", remove_dashes, priority=400)

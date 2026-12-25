@@ -1,4 +1,4 @@
-"""Sparse matrix conversion utilities for multiplex edge tables."""
+"""Conversion of edges and vertices tables to sparse matrices."""
 
 import ibis
 from ibis import row_number, Table, _
@@ -44,14 +44,23 @@ def vertex_ids_from_edges(edges: Table) -> Table:
 
 def vertex_index(vertices: Table) -> Table:
     """
-    Number the vertices, starting at 0. This is the single source for the positions of
-    vertices in matrices and untyped graphs.
+    Number the vertices, starting at 0.
+
+    The numbers are the rows and columns of matrices, and the nodes of untyped graphs. All
+    conversions in muxpack use this function.
 
     Args:
-        - vertices: table with an ``id`` column. Repeated ids are counted once.
+        - vertices: table with the column ``id``. Ids that occur more than once get one number.
 
     Returns:
-        - Table with columns ``id`` and ``idx``, sorted by ``id``.
+        - Lazy table with the columns ``id`` and ``idx``, sorted by ``id``.
+
+    Example:
+        >>> from muxpack.to_csr_matrix import vertex_index
+        >>> vertex_index(ibis.memtable({"id": [30, 10, 30]})).to_pandas()
+           id  idx
+        0  10    0
+        1  30    1
     """
     # the explicit order is needed, because tables do not have a fixed row order
     return (
@@ -96,19 +105,29 @@ def resolve_weight(
 
 def to_row_col_idx(edges: Table, vertices: Table, use_weight: bool = False) -> Table:
     """
-    Turn an edge list into a row/column index table based on the given vertices table.
+    Replace the vertex ids in the edges by positions in a matrix.
+
+    This is the first step of ``to_csr_matrix``. Use it if you want to do something with the
+    positions yourself, such as writing them to a file for another program.
 
     Args:
-        - edges: table with ``src`` and ``dst`` columns.
-        - vertices: table with an ``id`` column; edges not referencing a vertex in this
-          table are filtered out.
-        - use_weight: if True, add a column ``weight`` with the sum of the weights of
-          all edges between the same two vertices.
+        - edges: table with the columns ``src`` and ``dst``.
+        - vertices: table with the column ``id``. Edges with other vertices are left out.
+        - use_weight: whether to include the column ``weight``, summed over the edges between the same
+          two vertices.
 
     Returns:
-        - Table with columns ``data``, ``row``, and ``col`` containing the boolean edge
-          indicator and the row/column indices from ``vertex_index(vertices)``, and
-          optionally ``weight``. Can be passed directly to ``idx_to_csr_matrix``.
+        - Lazy table with a row for each pair of linked vertices. The columns are ``data`` (always
+          ``True``), ``row``, ``col``, and ``weight`` if requested.
+
+    Example:
+        >>> from muxpack.to_csr_matrix import to_row_col_idx
+        >>> to_row_col_idx(m.edges, m.vertices).order_by("row", "col").to_pandas()
+           data  row  col
+        0  True    0    1
+        1  True    1    0
+        2  True    1    2
+        3  True    2    1
     """
     v = vertex_index(vertices)
     row = v.select(src="id", row="idx")
@@ -144,18 +163,24 @@ def idx_to_csr_matrix(
     idx: Table, vertices: Table, use_weight: bool = False
 ) -> csr_matrix:
     """
-    Convert a row-column index table to a CSR sparse matrix.
+    Make a sparse matrix from positions.
+
+    This is the second step of ``to_csr_matrix``.
 
     Args:
-        - idx: table with columns ``data``, ``row``, and ``col``, as produced by
-          ``to_row_col_idx``.
-        - vertices: table with an ``id`` column; the number of distinct ids determines the matrix
-          size.
-        - use_weight: if True, use the column ``weight`` of ``idx`` as matrix values.
-          Otherwise the matrix is boolean.
+        - idx: table made by ``to_row_col_idx``.
+        - vertices: the same vertices table that was used to make ``idx``. It determines the size of
+          the matrix.
+        - use_weight: whether to use the column ``weight`` of ``idx`` as values.
 
     Returns:
-        - Square CSR sparse matrix of shape ``(n_vertices, n_vertices)``.
+        - ``scipy.sparse.csr_matrix`` with a row and column for each vertex.
+
+    Example:
+        >>> from muxpack.to_csr_matrix import idx_to_csr_matrix, to_row_col_idx
+        >>> idx = to_row_col_idx(m.edges, m.vertices)
+        >>> idx_to_csr_matrix(idx, m.vertices).shape
+        (3, 3)
     """
     # TODO maybe to_parquet()?
     coo = idx.execute()
@@ -174,19 +199,32 @@ def to_csr_matrix(
     use_weight: bool | str | ibis.Value | ibis.Deferred = False,
 ) -> csr_matrix:
     """
-    Transform an edge list into a sparse matrix (csr_matrix).
-    Rows and columns are in ascending order of vertex ``id``, see ``vertex_index``.
+    Make a sparse adjacency matrix from tables.
+
+    Rows are the source vertices and columns the destination vertices, in the order of
+    ``vertex_index(vertices)``.
 
     Args:
-        - edges: table with ``src`` and ``dst`` columns.
-        - vertices: table with an ``id`` column; edges are filtered to vertices present
-          in this table.
-        - use_weight: ``False`` for a boolean matrix, ``True`` to use the column
-          ``weight``, or the name of another column or an ibis expression. Weights of
-          edges between the same two vertices are summed.
+        - edges: table with the columns ``src`` and ``dst``.
+        - vertices: table with the column ``id``. Edges with other vertices are left out.
+        - use_weight: what to use as values. ``False`` gives ``True`` for every pair of linked
+          vertices, ``True`` gives the column ``weight``. See ``Multiplex.to_csr_matrix`` for the
+          other options.
 
     Returns:
-        - Square CSR sparse matrix of shape ``(n_vertices, n_vertices)``.
+        - ``scipy.sparse.csr_matrix`` with a row and column for each vertex. The values are ``bool``,
+          or ``float64`` with weights.
+
+    Raises:
+        - ValueError: if the weight column does not exist.
+
+    Example:
+        Select the vertices to get a part of the matrix:
+
+        >>> children = m.vertices.filter(m.vertices.id > 1)
+        >>> mp.to_csr_matrix(m.edges, children).astype(int).toarray()
+        array([[0, 1],
+               [1, 0]])
     """
     weighted = use_weight is not False
     edges = resolve_weight(edges, use_weight)
@@ -199,18 +237,24 @@ def to_period_csr_matrix(
     edges: Table, vertices: Table, periods: list[int] | None = None
 ) -> Iterator[Tuple[csr_matrix, int]]:
     """
-    Generate a sparse matrix for each period. The indices of the matrices are those
-    of ``vertex_index(vertices)``, and are the same for all periods.
+    Make a sparse adjacency matrix for each period from tables.
+
+    All matrices have the same rows and columns, in the order of ``vertex_index(vertices)``. Each
+    matrix is made when the loop gets to it.
 
     Args:
-        - edges: table with columns ``src``, ``dst``, and ``period``.
-        - vertices: table with columns ``id`` to derive
-          vertices from the edges table
-        - periods: list of periods to generate matrices for. If empty, all periods
-          present in ``edges`` are used.
+        - edges: table with the columns ``src``, ``dst`` and ``period``.
+        - vertices: table with the column ``id``. Edges with other vertices are left out.
+        - periods: the periods to make a matrix for. If ``None`` or empty, all periods in ``edges``.
 
-    Returns:
-        - Iterator of ``(csr_matrix, period)`` tuples, one per period.
+    Yields:
+        - Tuple of ``(matrix, period)``.
+
+    Example:
+        >>> from muxpack.to_csr_matrix import to_period_csr_matrix
+        >>> for matrix, period in to_period_csr_matrix(edges, vertices, periods=[2021]):
+        ...     print(period, matrix.shape)
+        2021 (4, 4)
     """
     if periods is None or len(periods) == 0:
         periods = edges[["period"]].distinct().period.to_list()

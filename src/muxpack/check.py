@@ -1,8 +1,4 @@
-"""Validation helpers for edge and vertex ibis tables.
-
-The functions in this module are used by :class:`muxpack.Multiplex` and
-:class:`muxpack.MultiplexSeries` to validate required columns and value types.
-"""
+"""Checks for the columns of edges and vertices tables."""
 
 from ibis.expr.types import Table
 from ibis import dtype
@@ -12,16 +8,27 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-def check_edges(edges: Table, check_period=True) -> bool:
+def check_edges(edges: Table, check_period: bool = True) -> bool:
     """
-    Check that the edges table has the required columns and types.
+    Check whether a table can be used as ``edges``.
+
+    The table must have the integer columns ``src``, ``dst``, ``relationtype`` and ``period``, and the
+    text column ``layer``. If there is a column ``weight``, it must contain numbers. Only the
+    columns and their types are checked, not the values.
 
     Args:
-        - edges: the edges table to check.
-        - check_period: whether to require a ``period`` column.
+        - edges: the table to check.
+        - check_period: whether the column ``period`` is required. It is for a
+          ``MultiplexSeries``, but not for a ``Multiplex``.
 
     Returns:
-        - ``True`` if the edges table is valid, ``False`` otherwise.
+        - ``True`` if the table can be used, ``False`` otherwise. The reason is logged as a warning.
+
+    Example:
+        >>> mp.check_edges(ms.edges)
+        True
+        >>> mp.check_edges(ms.edges.drop("layer"))
+        False
     """
 
     # the column types can be int32 or int64, but they must be integers, and the layer column must be a string
@@ -44,16 +51,26 @@ def check_edges(edges: Table, check_period=True) -> bool:
     return False
 
 
-def check_vertices(vertices: Table, check_period=True) -> bool:
+def check_vertices(vertices: Table, check_period: bool = True) -> bool:
     """
-    Check that the vertices table has the required columns and types.
+    Check whether a table can be used as ``vertices``.
+
+    The table must have the integer columns ``id`` and ``period``. Only the columns and their types
+    are checked, not the values.
 
     Args:
-        - vertices: the vertices table to check.
-        - check_period: whether to require a ``period`` column.
+        - vertices: the table to check.
+        - check_period: whether the column ``period`` is required. It is for a
+          ``MultiplexSeries``, but not for a ``Multiplex``.
 
     Returns:
-        - ``True`` if the vertices table is valid, ``False`` otherwise.
+        - ``True`` if the table can be used, ``False`` otherwise. The reason is logged as a warning.
+
+    Example:
+        >>> mp.check_vertices(ms.vertices)
+        True
+        >>> mp.check_vertices(ms.vertices.drop("period"), check_period=False)
+        True
     """
     required_columns = {"id", "period"} if check_period else {"id"}
 
@@ -76,17 +93,26 @@ def check_column_type(
     t: Table, expected_types: dict[str, str], optional: bool = False
 ) -> bool:
     """
-    Check that the columns in a table have the expected types.
+    Check whether the columns of a table have the expected types.
 
     Args:
         - t: the table to check.
-        - expected_types: dictionary mapping column names to expected type strings
-          (``"integer"``, ``"string"``, ``"numeric"`` or a specific ibis type such
-          as ``"int32"``).
-        - optional: accept that the column does not exist.
+        - expected_types: dictionary with the expected type for each column name. This can be
+          ``"integer"`` (any size), ``"string"``, ``"numeric"`` (integers and decimal numbers), or a
+          specific ibis type such as ``"int32"``.
+        - optional: whether columns may be missing. The type of columns that do exist is still
+          checked.
 
     Returns:
-        - ``True`` if all specified columns exist and have the expected types, ``False`` otherwise.
+        - ``True`` if all columns have the expected type, ``False`` otherwise. The reason is logged
+          as a warning.
+
+    Example:
+        >>> from muxpack.check import check_column_type
+        >>> check_column_type(ms.edges, {"src": "integer", "layer": "string"})
+        True
+        >>> check_column_type(ms.edges, {"weight": "numeric"}, optional=True)
+        True
     """
     for column, expected_type in expected_types.items():
         if column not in t.columns:

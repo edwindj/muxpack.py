@@ -1,21 +1,64 @@
-.. muxpack.py documentation master file, created by
-   sphinx-quickstart on Thu Mar  5 09:47:06 2026.
-   You can adapt this file completely to your liking, but it should at least
-   contain the root `toctree` directive.
-
 muxpack.py documentation
 ========================
 
-Muxpack is a Python package for working with large multi-layer or multiplex networks, 
-for multiple periods e.g years. The main classes work on an `edgelist` representation of the network, and provide methods for creating,
-manipulating, and analyzing multiplex networks. It is designed to keep the data
-on disk and only load the necessary parts into memory, making it suitable for large networks that do not fit in memory.
+Muxpack is a Python package for large networks with several layers (multiplex networks) and
+several periods, such as years. The network stays on disk, and only the parts you need are
+loaded into memory. This makes it suitable for networks that do not fit in memory.
+
+.. code-block:: python
+
+	import muxpack as mp
+
+	ms = mp.read_multiplexseries("example/data")
+	print(ms)
+
+	ms.add_filter(periods=[2020], layers={"family": None})
+	matrix = ms.get_multiplex(2020).to_csr_matrix()
+
+New to muxpack? Start with the :doc:`introduction`, or read about the :doc:`concepts`.
+
+What do you want to do?
+-----------------------
+
+.. list-table::
+   :header-rows: 1
+
+   * - Task
+     - Use
+   * - Open a network with several periods
+     - :func:`muxpack.read_multiplexseries`
+   * - Open a network without periods, or one period of a series
+     - :func:`muxpack.read_multiplex`
+   * - Make a network from your own tables
+     - :class:`muxpack.MultiplexSeries` or :class:`muxpack.Multiplex`
+   * - See which periods and layers there are
+     - ``print(ms)``, :meth:`~muxpack.MultiplexSeries.periods`,
+       :meth:`~muxpack.MultiplexSeries.layers`
+   * - Keep a part of the edges
+     - :meth:`~muxpack.MultiplexSeries.add_filter`
+   * - Get the network of one period
+     - :meth:`~muxpack.MultiplexSeries.get_multiplex`
+   * - Merge all periods
+     - :meth:`~muxpack.MultiplexSeries.collapse`
+   * - Count the links of each vertex
+     - :meth:`~muxpack.Multiplex.outdegree`
+   * - Do calculations with matrices
+     - :meth:`~muxpack.MultiplexSeries.to_csr_matrices`,
+       :meth:`~muxpack.MultiplexSeries.vertex_index`
+   * - Use NetworkX
+     - :meth:`~muxpack.MultiplexSeries.to_networkx`,
+       :meth:`~muxpack.MultiplexSeries.to_typed_networkx`
+   * - Link persons who share a school, employer or address
+     - :class:`muxpack.Bipartite`
+   * - Save a network
+     - :meth:`~muxpack.MultiplexSeries.save`
 
 
 .. toctree::
-   :maxdepth: 4
+   :maxdepth: 2
    :caption: Contents:
-   
+
    introduction
+   concepts
    usage
    api

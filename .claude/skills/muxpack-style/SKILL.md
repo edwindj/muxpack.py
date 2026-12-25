@@ -112,30 +112,39 @@ periods = self.edges.select("period").distinct().order_by("period").period.to_li
 
 ## Docstrings
 
-Every module, public class, method and function has one. Sections are Google-style
-(Sphinx napoleon), with **dashed items**, double backticks for code, and the summary
-on the line after the opening quotes:
+Every module, public class, method and function has one. It must be clear to a user who does
+not read the source. Sections are Google-style (Sphinx napoleon), with **dashed items**,
+double backticks for code, and the summary on the line after the opening quotes:
 
 ```python
 def get_multiplex(self, period: int) -> Multiplex:
     """
-    Return the multiplex for a specific period.
+    Get the network of one period.
 
     Args:
-        - period: the period to retrieve.
+        - period: the period, for example ``2020``.
 
     Returns:
-        - Multiplex object containing only the edges and vertices for the given period.
+        - ``Multiplex`` with the edges and vertices of this period. It is lazy, so this does
+          not read data. If the period does not exist, the result has no edges.
 
-    Raises:
-        - ValueError: if the edges table does not satisfy the required schema.
+    Example:
+        >>> m2021 = ms.get_multiplex(2021)
+        >>> m2021.layers()
+        ['family', 'school']
     """
 ```
 
-- Start with an imperative verb. State laziness, in-place updates and what `None`
-  means when relevant.
+- Start with one plain sentence that says what the user gets. Then say when to use it, and
+  which related method to use instead.
+- Say whether the object changes, whether the result is lazy, what `None` means, and when
+  something needs much memory.
+- Give exact column names in `Returns` or `Yields`, or the meaning of rows and columns.
+- Add an `Example` with output to everything public. Use the network of `docs/concepts.rst`:
+  `ms`, `m`, `edges`, `vertices`, `relationtypes`, `mp` and `ibis` are available.
+  `tests/test_documentation.py` runs the examples and checks that all parameters are described.
+- Use the terms of `docs/concepts.rst`, and simple language.
 - Include only the sections that apply. Do not use NumPy-style sections.
-- Module docstrings are a one-line summary, optionally followed by a short paragraph.
 - Document class attributes with `#:` comments above the annotation.
 
 ## Tests

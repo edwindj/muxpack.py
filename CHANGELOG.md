@@ -4,6 +4,8 @@
 
 ### Added
 
+- Documentation of every method, with examples that are tested, and a page that explains the
+  concepts.
 - `vertex_index()` for `Multiplex` and `MultiplexSeries`: shows which vertex belongs to which
   row and column of a matrix.
 - `to_typed_networkx()` for `Multiplex` and `MultiplexSeries`: a graph with vertex ids as

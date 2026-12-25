@@ -1,4 +1,4 @@
-"""Readers for networks that are described by a muxpack JSON file."""
+"""Reading networks that are described by a JSON file."""
 
 from .multiplexseries import MultiplexSeries
 from .multiplex import Multiplex
@@ -12,16 +12,16 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-def extract_muxpack_json(path: str | Path) -> tuple[str, list[str], str]:
+def _extract_muxpack_json(path: str | Path) -> tuple[str, list[str], str]:
     """
-    Read the file locations from a muxpack JSON file.
+    Read the locations of the files from the JSON description of a multiplex.
 
     Args:
-        - path: path to the muxpack JSON file.
+        - path: the JSON file.
 
     Returns:
-        - Tuple with the path of the vertices, a list with a path pattern for each layer,
-          and the path of the relationtypes.
+        - Tuple with the path of the vertices, a list with a path pattern for each layer, and the
+          path of the relationtypes.
 
     Raises:
         - ValueError: if the file has another type, or does not list any layers.
@@ -48,21 +48,40 @@ def extract_muxpack_json(path: str | Path) -> tuple[str, list[str], str]:
     return vertices, layers, relationtypes
 
 
-def read_muxpack_json(path: str | Path, period: int | None = None):
+def read_muxpack_json(path: str | Path, period: int | None = None) -> Multiplex:
     """
-    Read a muxpack JSON file and return a Multiplex object.
+    Open a network of one period that is described by a JSON file.
+
+    Use this if the files are not in the standard directories, for example because several networks
+    share the same files. The JSON file says where they are. Paths are relative to the JSON file, and
+    the path of a layer is a directory with parquet files::
+
+        {
+          "type": "muxpack",
+          "vertices": "vertices.parquet",
+          "relationtype": "relationtype.csv",
+          "layers": [
+            {"name": "family", "path": "../family/2020"},
+            {"name": "school", "path": "../school/2020"}
+          ]
+        }
 
     Args:
-        path: Path to the muxpack JSON file.
-        period: Optional period to set the period variable.
+        - path: the JSON file.
+        - period: the period to give to the network. It is not read from the file.
 
     Returns:
-        A Multiplex object containing the loaded data.
+        - ``Multiplex``. Its ``vertices`` or ``relationtypes`` are ``None`` if the file for them does not
+          exist.
 
     Raises:
-        ValueError: If the file has another type, or does not list any layers.
+        - ValueError: if the ``type`` is not ``muxpack``, or if there are no layers.
+
+    Example::
+
+        m = mp.read_muxpack_json("example/data_json/2020/muxpack.json", period=2020)
     """
-    vertices, layers, relationtypes_file = extract_muxpack_json(path)
+    vertices, layers, relationtypes_file = _extract_muxpack_json(path)
 
     con = ibis.duckdb.connect()
     logger.info(f"Loading edges from {layers}...")
@@ -87,20 +106,36 @@ def read_muxpack_json(path: str | Path, period: int | None = None):
     return m
 
 
-def read_muxpackseries_json(path: str | Path, periods: list[int] | None = None):
+def read_muxpackseries_json(
+    path: str | Path, periods: list[int] | None = None
+) -> MultiplexSeries:
     """
-    Read a muxpack series JSON file and return a MultiplexSeries object.
-    A muxpack json file allows for specifying multiple periods, each containing its own multiplex data.
+    Open a network with several periods that is described by a JSON file.
+
+    The JSON file lists the periods. The path of a period is a directory, relative to the JSON file,
+    that contains a file ``muxpack.json``. See ``read_muxpack_json`` for the content of that file::
+
+        {
+          "type": "muxpackseries",
+          "periods": [
+            {"period": 2020, "path": "2020"},
+            {"period": 2021, "path": "2021"}
+          ]
+        }
 
     Args:
-        path: Path to the muxpack series JSON file.
-        periods: Optional list of periods to filter the data.
+        - path: the JSON file.
+        - periods: the periods to open. If ``None``, all periods.
 
     Returns:
-        A MultiplexSeries object containing the loaded data.
+        - ``MultiplexSeries`` with the selected periods.
 
     Raises:
-        ValueError: If the file has another type, or if there are no matching periods.
+        - ValueError: if the ``type`` is not ``muxpackseries``, or if none of the periods is in the file.
+
+    Example::
+
+        ms = mp.read_muxpackseries_json("example/data_json/muxpackseries.json", periods=[2020])
     """
     path = Path(path)
     dir = path.parent
@@ -120,7 +155,7 @@ def read_muxpackseries_json(path: str | Path, periods: list[int] | None = None):
         if periods is not None and p not in periods:
             continue
         ppath = f"{dir / period['path'] / 'muxpack.json'}"
-        v, e, r = extract_muxpack_json(ppath)
+        v, e, r = _extract_muxpack_json(ppath)
         lvertices.append(v)
         ledges.extend(e)
         lrelationtypes.append(r)

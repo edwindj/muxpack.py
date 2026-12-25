@@ -1,7 +1,6 @@
-"""Single-period multiplex graph representation.
+"""Networks with several layers, in one period.
 
-This module defines :class:`Multiplex`, a validated container around ibis edge
-and vertex tables with helpers for conversions and degree summaries.
+This module defines :class:`Multiplex`.
 """
 
 import ibis
@@ -28,22 +27,28 @@ logger = logging.getLogger(__name__)
 
 class Multiplex:
     """
-    A multiplex is a graph with multiple layers.
-    Each layer represents a different type of relationship between the same set of vertices, during one period.
-    For example, in a social network, one layer could represent friendships, while
-    another layer could represent professional connections.
-    For multiple periods, use MultiplexSeries.
+    A network with several layers, in one period.
+
+    Each layer contains a different kind of link between the same vertices, such as ``family`` or
+    ``school``. You usually get a ``Multiplex`` from ``MultiplexSeries.get_multiplex`` or
+    ``read_multiplex``. The tables are lazy: data stays on disk until you ask for a result.
+
+    For several periods, use ``MultiplexSeries``.
     """
 
-    #: The edges of the multiplex. This is a table with columns "src", "dst", "layer","relationtype" and optionally weight.
+    #: Table with a row for each edge: ``src``, ``dst``, ``layer``, ``relationtype``, and
+    #: optionally ``weight`` and other columns.
     edges: ibis.Table
 
-    #: The vertices of the multiplex. This is a table with a column "id" and optional additional columns.
+    #: Table with a row for each vertex: ``id`` and optional other columns. ``None`` if there
+    #: is no such table.
     vertices: ibis.Table | None
 
+    #: The period of the network, or ``None``.
     period: int | None
 
-    #: Describes the relationtypes. This is a table with columns "layer", "relationtype" and "label", or None.
+    #: Table that explains the relationtypes: ``layer``, ``relationtype``, ``label`` and optional
+    #: other columns. ``None`` if there is no such table.
     relationtypes: ibis.Table | None
 
     def __init__(
@@ -54,19 +59,38 @@ class Multiplex:
         relationtypes: ibis.Table | None = None,
     ) -> None:
         """
-        Initialize a multiplex with the given edges and vertices tables.
+        Make a multiplex from tables. To open a saved multiplex, use ``read_multiplex``.
+
+        Only the columns and their types are checked, not the values.
 
         Args:
-            - edges: table with columns ``src``, ``dst``, ``layer``, and ``relationtype``.
-            - vertices: table with column ``id`` and optional additional columns. If
-              ``None``, conversions derive the vertices from the edges.
-            - period: the period this multiplex belongs to, or ``None`` if not applicable.
-            - relationtypes: optional table with columns ``layer``, ``relationtype``,
-              ``label``, and optional additional columns.
+            - edges: table with a row for each edge. It must have the integer columns ``src``,
+              ``dst`` and ``relationtype``, and the text column ``layer``. A column ``weight`` with
+              numbers is optional.
+            - vertices: table with a row for each vertex. It must have the integer column ``id``, and
+              can have other columns. If ``None``, the vertices are derived from the edges when they
+              are needed.
+            - period: the period of the network, or ``None`` if it has no period. When the network is
+              saved, only the edges of this period are written.
+            - relationtypes: table that explains the relationtypes, with the columns ``layer``,
+              ``relationtype`` and ``label``. It can have other columns.
 
         Raises:
-            - ValueError: if the edges table does not satisfy the required schema.
-            - ValueError: if the vertices table does not satisfy the required schema.
+            - ValueError: if ``edges`` or ``vertices`` misses a column, or a column has the wrong
+              type. The log shows which column.
+
+        Example:
+            >>> edges = ibis.memtable(
+            ...     {
+            ...         "src": [1, 2],
+            ...         "dst": [2, 1],
+            ...         "layer": ["family", "family"],
+            ...         "relationtype": [2, 1],
+            ...     }
+            ... )
+            >>> small = mp.Multiplex(edges, period=2020)
+            >>> small.layers()
+            ['family']
         """
         if not check_edges(edges, check_period=False):
             raise ValueError("Invalid edges table")
@@ -90,36 +114,49 @@ class Multiplex:
     def vertex_index(self) -> ibis.Table:
         """
         Show which vertex belongs to which row and column of the matrices.
-        The nodes of ``to_networkx`` have the same numbers.
-        The numbers only apply to this network: they can differ from those of the
-        ``MultiplexSeries`` it was taken from.
+
+        The nodes of the graph from ``to_networkx`` have the same numbers. The numbers only apply to
+        this network: they can differ from those of the ``MultiplexSeries`` it was taken from.
 
         Returns:
-            - Table with columns ``id`` (vertex id) and ``idx`` (position, starting at 0),
+            - Lazy table with the columns ``id`` (vertex id) and ``idx`` (position, starting at 0),
               sorted by ``id``.
 
-        Example::
-
-            index = m.vertex_index().to_pandas()
-            index.id[5]  # the vertex id of row 5
+        Example:
+            >>> m.vertex_index().to_pandas()
+               id  idx
+            0   1    0
+            1   2    1
+            2   3    2
         """
         return vertex_index(self._vertices_or_derived())
 
     def layers(self) -> list[str]:
         """
-        Get the list of layers present in the multiplex.
+        List the layers for which there are edges.
 
         Returns:
             - Sorted list of layer names.
+
+        Example:
+            >>> m.layers()
+            ['family', 'household', 'school']
         """
         layers = self.edges.select("layer").distinct().order_by("layer").layer.to_list()
         return layers
 
     def update_vertices(self) -> None:
         """
-        Update the vertices table by deriving it from the edges table.
-        This is useful when the vertices table was not provided at initialization.
-        ``self.vertices`` is updated in place.
+        Replace the vertices table by the vertices that occur in the edges.
+
+        This changes the object. Vertices without edges and extra columns, such as names, are lost.
+        The new table is in memory.
+
+        Example:
+            >>> m.edges = m.edges.filter(m.edges.layer == "family")
+            >>> m.update_vertices()
+            >>> m.vertices.id.to_list()
+            [1, 2]
         """
         self.vertices = ibis.memtable(vertex_ids_from_edges(self.edges).to_pyarrow())
 
@@ -127,22 +164,43 @@ class Multiplex:
         self, use_weight: bool | str | ibis.Value | ibis.Deferred = False
     ) -> csr_matrix:
         """
-        Transform the multiplex into a sparse matrix, collapsing all layers into one.
-        To keep layers separate, use ``to_csr_matrices`` instead.
+        Make one sparse adjacency matrix, with all layers merged.
+
+        Rows are the source vertices and columns the destination vertices. Edges with a vertex that
+        is not in ``vertices`` are left out. Use ``to_csr_matrices`` for a separate matrix for each
+        layer.
 
         Args:
-            - use_weight: what to use as matrix values. ``False`` gives a boolean matrix,
-              ``True`` uses the column ``weight``. It can also be the name of another
-              column, or an ibis expression. Weights of edges between the same two
-              vertices are summed.
+            - use_weight: what to use as values:
+
+              - ``False``: ``True`` for every pair of linked vertices, also if there are several
+                edges between them.
+              - ``True``: the column ``weight``.
+              - a text: the column with this name.
+              - an ibis expression: the result of a calculation, such as ``m.edges.weight * 2``.
+
+              If there are several edges between two vertices, their weights are summed.
 
         Returns:
-            - Sparse matrix of shape ``(n_vertices, n_vertices)``: boolean, or
-              ``float64`` if weights are used. Use ``vertex_index`` to look up which
-              vertex a row or column belongs to.
+            - ``scipy.sparse.csr_matrix`` with a row and column for each vertex. The values are
+              ``bool``, or ``float64`` with weights. Use ``vertex_index`` to look up which vertex a
+              row or column belongs to.
 
         Raises:
             - ValueError: if the weight column does not exist.
+
+        Example:
+            >>> m.to_csr_matrix().astype(int).toarray()
+            array([[0, 1, 0],
+                   [1, 0, 1],
+                   [0, 1, 0]])
+
+            Count the number of edges between vertices, by giving each edge the weight 1:
+
+            >>> m.to_csr_matrix(use_weight=ibis.literal(1)).toarray()
+            array([[0., 2., 0.],
+                   [2., 0., 1.],
+                   [0., 1., 0.]])
         """
         E = resolve_weight(self.edges, use_weight)
         V = self._vertices_or_derived()
@@ -163,19 +221,28 @@ class Multiplex:
         use_weight: bool | str | ibis.Value | ibis.Deferred = False,
     ) -> dict[str, csr_matrix]:
         """
-        Transform the multiplex into a dictionary of sparse matrices, one per layer.
+        Make a sparse adjacency matrix for each layer.
+
+        All matrices have the same rows and columns, so you can compare layers directly. They are all
+        in memory at the same time; use ``layers`` to select the ones you need.
 
         Args:
-            - layers: optional list of layer names to include. If None, all layers are included.
-            - use_weight: what to use as matrix values, see ``to_csr_matrix``.
+            - layers: names of the layers to make a matrix for. If ``None``, all layers.
+            - use_weight: what to use as values, see ``to_csr_matrix``.
 
         Returns:
-            - Dictionary mapping layer name to a sparse matrix of shape
-              ``(n_vertices, n_vertices)``: boolean, or ``float64`` if weights are used.
-              All matrices have the same rows and columns, see ``vertex_index``.
+            - Dictionary with a ``scipy.sparse.csr_matrix`` for each layer name. Use ``vertex_index``
+              to look up which vertex a row or column belongs to.
 
         Raises:
             - ValueError: if the weight column does not exist.
+
+        Example:
+            >>> matrices = m.to_csr_matrices(layers=["family", "school"])
+            >>> matrices["school"].astype(int).toarray()
+            array([[0, 0, 0],
+                   [0, 0, 1],
+                   [0, 1, 0]])
         """
         # Maybe turn this into a Iterator instead of a dict, to avoid loading all matrices into memory at once.
 
@@ -194,16 +261,30 @@ class Multiplex:
     def outdegree(self, by_layer: bool = False) -> ibis.Table:
         """
         Count the outgoing edges of each vertex.
-        Every row in ``edges`` counts, so several edges to the same vertex are counted
-        separately. Vertices without outgoing edges are included with 0.
+
+        Every row in ``edges`` counts. If two vertices are linked in several layers, all these edges
+        are counted. Vertices without outgoing edges are included, with 0.
 
         Args:
-            - by_layer: if True, count the edges separately for each layer.
+            - by_layer: whether to count the edges of each layer separately.
 
         Returns:
-            - Table with columns ``id`` and ``outdegree``, sorted by ``id``. With
-              ``by_layer=True`` there is also a column ``layer``, and one row for every
-              combination of vertex and layer.
+            - Lazy table with the columns ``id`` and ``outdegree``, sorted by ``id``. With
+              ``by_layer=True`` there is also a column ``layer``, and a row for every combination of
+              vertex and layer.
+
+        Example:
+            >>> m.outdegree().to_pandas()
+               id  outdegree
+            0   1          2
+            1   2          3
+            2   3          1
+
+            >>> m.outdegree(by_layer=True).limit(3).to_pandas()
+               id      layer  outdegree
+            0   1     family          1
+            1   1  household          1
+            2   1     school          0
         """
         E = self.edges
         keys = ["id"]
@@ -221,54 +302,84 @@ class Multiplex:
 
     def to_networkx(self) -> nx.MultiDiGraph:
         """
-        Convert the multiplex to an untyped NetworkX graph.
-        This is a projection: layers and relationtypes are dropped, and all edges from one
-        vertex to another are merged into one. Use ``to_typed_networkx`` to keep them.
+        Make an untyped NetworkX graph.
+
+        This is a projection: layers and relationtypes are dropped, and all edges from one vertex to
+        another are merged into one. Use it to study the structure of the network, such as its
+        components. Use ``to_typed_networkx`` if you need layers and relationtypes.
+
+        The graph is completely in memory.
 
         Returns:
-            - NetworkX MultiDiGraph. The nodes are positions, not vertex ids; use
+            - ``networkx.MultiDiGraph``. The nodes are positions, not vertex ids; use
               ``vertex_index`` to look up the ids.
+
+        Example:
+            >>> graph = m.to_networkx()
+            >>> sorted(graph.edges())
+            [(0, 1), (1, 0), (1, 2), (2, 1)]
+
+            Use vertex ids as nodes instead:
+
+            >>> import networkx as nx
+            >>> index = m.vertex_index().to_pandas()
+            >>> graph = nx.relabel_nodes(graph, dict(zip(index.idx, index.id.tolist())))
+            >>> sorted(graph.edges())
+            [(1, 2), (2, 1), (2, 3), (3, 2)]
         """
         return to_MultiDiGraph(self.edges, self._vertices_or_derived())
 
     def to_typed_networkx(self) -> nx.MultiDiGraph:
         """
-        Convert the multiplex to a NetworkX graph that keeps layers and relationtypes.
-        Every row in ``edges`` becomes a separate edge, so two vertices can be linked by
-        several edges. This takes more memory than ``to_networkx``.
+        Make a NetworkX graph that keeps layers and relationtypes.
+
+        Every row in ``edges`` becomes a separate edge, so two vertices can be linked by several
+        edges. Edges with a vertex that is not in ``vertices`` are left out.
+
+        The graph is completely in memory, and takes more memory than that of ``to_networkx``.
 
         Returns:
-            - NetworkX MultiDiGraph with vertex ids as nodes. Edges have the attributes
-              ``layer``, ``relationtype`` and any other columns of ``edges``, such as
-              ``weight``. Nodes have the other columns of ``vertices`` as attributes.
+            - ``networkx.MultiDiGraph`` with vertex ids as nodes. Edges have the attributes ``layer``,
+              ``relationtype`` and any other columns of ``edges``, such as ``weight``. Nodes have the
+              other columns of ``vertices`` as attributes.
 
-        Example::
-
-            g = m.to_typed_networkx()
-            for src, dst, attributes in g.edges(data=True):
-                print(src, dst, attributes["layer"])
+        Example:
+            >>> graph = m.to_typed_networkx()
+            >>> graph.nodes[1]["name"]
+            'Anna'
+            >>> for src, dst, attributes in graph.edges(1, data=True):
+            ...     print(src, dst, attributes["layer"], attributes["relationtype"])
+            1 2 family 2
+            1 2 household 3
         """
         return to_typed_MultiDiGraph(self.edges, self._vertices_or_derived())
 
     def save(self, dir: Path | str, overwrite: bool = False, **kw_args) -> None:
         """
-        Save the multiplex to disk.
-        The directory is created if it does not exist. If it already contains a network, that
-        is only replaced with ``overwrite=True``; the old network is then removed completely,
-        but other files in the directory are kept. It is safe to save to the directory that
-        the network was read from.
-        Saving also evaluates the lazy ``edges`` and ``vertices`` expressions and
-        updates them to point at the saved files, which can improve subsequent performance.
+        Save the network to a directory, in the MuxPack format.
+
+        Afterwards, the object uses the saved files. Open the network again with ``read_multiplex``. If
+        there is no vertices table, it is derived from the edges.
+
+        An existing network is only replaced with ``overwrite=True``. The old network is then removed
+        completely, but other files in the directory are kept. If saving fails, the old network stays
+        intact. It is safe to save to the directory that the network was read from.
 
         Args:
-            - dir: path to the directory where the Multiplex will be saved.
+            - dir: the directory to save to. It is created if it does not exist.
             - overwrite: whether to replace a network that is already in ``dir``.
-            - **kw_args: additional keyword arguments forwarded to ``io.save_multiplex``.
+            - **kw_args: options for ``pyarrow.dataset.write_dataset``, which writes the edges. These
+              are rarely needed.
 
         Raises:
             - FileExistsError: if ``dir`` contains a network and ``overwrite`` is ``False``.
-            - ValueError: if there are no edges to save, or if an id, period or
-              relationtype does not fit in a 32-bit integer.
+            - ValueError: if there are no edges to save, or if an id, period or relationtype does not
+              fit in a 32-bit integer.
+
+        Example:
+            >>> m.save("network_2020")
+            >>> mp.read_multiplex("network_2020").period
+            2020
         """
         edges = self.edges
         vertices = self.vertices

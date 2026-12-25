@@ -4,8 +4,8 @@ Written on 2026-12-25 for the maintainers, based on commit `baded47`.
 Ideas that are not planned yet are in [TODO.md](TODO.md).
 
 **Status (2026-12-25):** phases 1 and 2 are done, except for the open points in 1.4. The
-descriptions below show the situation before those fixes. Phase 3
-is done. Phase 4 and the rest of phase 5 are open.
+descriptions below show the situation before those fixes. Phases
+3 and 4 are done. The rest of phase 5 is open.
 
 ## Summary
 
@@ -256,7 +256,11 @@ floating point numbers. It gives an error for numbers that do not fit.
 - `multiplexes()` gives `(period, object)`, while `to_csr_matrices()` and `to_networkx()`
   give `(object, period)`. Document it now; align it in 2.0.
 
-## Phase 4: document every method
+## Phase 4: document every method (done)
+
+The examples in the docstrings, `docs/concepts.rst`, `docs/usage.rst` and `docs/index.rst` are
+run by `tests/test_documentation.py`. It also checks that every parameter is documented. The
+example network is defined in `docs/concepts.rst`.
 
 ### Standard
 

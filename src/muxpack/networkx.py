@@ -1,4 +1,4 @@
-"""Conversion helpers from muxpack data structures to NetworkX graphs."""
+"""Conversion of edges and vertices tables to NetworkX graphs."""
 
 from collections.abc import Iterator
 from typing import Any
@@ -10,17 +10,23 @@ from .to_csr_matrix import to_csr_matrix
 
 def to_MultiDiGraph(edges: ibis.Table, vertices: ibis.Table) -> nx.MultiDiGraph:
     """
-    Convert an edge list and vertex table to an untyped NetworkX graph.
-    All edges from one vertex to another are merged into one, without attributes such as
-    layer and relationtype. Use ``to_typed_MultiDiGraph`` to keep them.
+    Make an untyped NetworkX graph from tables.
+
+    All edges from one vertex to another are merged into one, without layer and relationtype. Use
+    ``to_typed_MultiDiGraph`` to keep them.
 
     Args:
-        - edges: table with ``src`` and ``dst`` columns.
-        - vertices: table with an ``id`` column.
+        - edges: table with the columns ``src`` and ``dst``.
+        - vertices: table with the column ``id``. Edges with other vertices are left out.
 
     Returns:
-        - NetworkX MultiDiGraph. The nodes are positions in ``vertex_index(vertices)``, not
+        - ``networkx.MultiDiGraph``. The nodes are the positions from ``vertex_index(vertices)``, not
           vertex ids.
+
+    Example:
+        >>> from muxpack.networkx import to_MultiDiGraph
+        >>> sorted(to_MultiDiGraph(m.edges, m.vertices).edges())
+        [(0, 1), (1, 0), (1, 2), (2, 1)]
     """
     csr = to_csr_matrix(edges, vertices)
     mdg = nx.MultiDiGraph(csr)
@@ -29,16 +35,22 @@ def to_MultiDiGraph(edges: ibis.Table, vertices: ibis.Table) -> nx.MultiDiGraph:
 
 def to_typed_MultiDiGraph(edges: ibis.Table, vertices: ibis.Table) -> nx.MultiDiGraph:
     """
-    Convert an edge list and vertex table to a NetworkX graph that keeps all information.
+    Make a NetworkX graph from tables that keeps all information.
 
     Args:
-        - edges: table with ``src`` and ``dst`` columns. Every row becomes an edge, except
-          rows with a vertex that is not in ``vertices``.
-        - vertices: table with an ``id`` column.
+        - edges: table with the columns ``src`` and ``dst``. Every row becomes an edge, and the other
+          columns become attributes of the edge.
+        - vertices: table with the column ``id``. The other columns become attributes of the node.
+          Edges with vertices that are not in this table are left out.
 
     Returns:
-        - NetworkX MultiDiGraph with vertex ids as nodes. The other columns of ``edges`` and
-          ``vertices`` are edge and node attributes.
+        - ``networkx.MultiDiGraph`` with vertex ids as nodes.
+
+    Example:
+        >>> from muxpack.networkx import to_typed_MultiDiGraph
+        >>> graph = to_typed_MultiDiGraph(m.edges, m.vertices)
+        >>> graph.number_of_edges(1, 2)
+        2
     """
     ids = vertices.select("id").distinct()
     edges = edges.semi_join(ids.rename(src="id"), "src")

@@ -1,7 +1,15 @@
-"""Public package API for working with multiplex network data.
+"""Tools for large networks with several layers and periods.
 
-This module re-exports the main classes and helper functions so users can
-import common functionality directly from :mod:`muxpack`.
+Start with :func:`read_multiplexseries` to open a network::
+
+    import muxpack as mp
+
+    ms = mp.read_multiplexseries("my_network")
+    print(ms)
+    matrix = ms.get_multiplex(2020).to_csr_matrix()
+
+The main classes are :class:`MultiplexSeries` (several periods), :class:`Multiplex` (one
+period) and :class:`Bipartite` (links between two kinds of things).
 """
 
 from importlib.metadata import PackageNotFoundError, version
@@ -24,7 +32,15 @@ except PackageNotFoundError:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Minimal CLI entrypoint for package metadata and help output."""
+    """
+    Run the command ``muxpack``, which shows the version and help.
+
+    Args:
+        - argv: the arguments. If ``None``, those of the command line.
+
+    Returns:
+        - Exit code, 0 for success.
+    """
     parser = argparse.ArgumentParser(
         prog="muxpack", description="Tools to handle multiplex network data."
     )

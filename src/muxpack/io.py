@@ -1,7 +1,7 @@
-"""Input and output helpers for the muxpack on-disk layout.
+"""Reading networks from disk, and saving them.
 
-This module provides low-level read/write functions used by high-level classes
-such as :class:`muxpack.Multiplex` and :class:`muxpack.MultiplexSeries`.
+The classes :class:`muxpack.Multiplex`, :class:`muxpack.MultiplexSeries` and
+:class:`muxpack.Bipartite` use these functions.
 """
 
 import ibis
@@ -29,30 +29,39 @@ logger = logging.getLogger(__name__)
 
 def read_multiplexseries(dir: Path | str) -> MultiplexSeries:
     """
-    Load a multiplex series from a directory containing Parquet files.
+    Open a saved network with several periods.
 
-    The expected directory structure is::
+    This does not load the edges: they stay on disk until you ask for a result. The directory must
+    have a subdirectory for each period::
 
         dir/
-            <period>/
+            2020/
                 edges/
                     <layer>/
                         *.parquet
                 vertices.parquet
                 relationtype.csv
+            2021/
+                ...
 
-    Relationtypes in ``relationtypes.parquet`` or ``relationtypes.csv`` in the root
-    directory, as written by older versions of muxpack, are read as well.
+    ``vertices.parquet`` and ``relationtype.csv`` are optional. A file ``relationtypes.parquet`` or
+    ``relationtypes.csv`` in ``dir`` itself, as written by older versions of muxpack, is read as well.
 
     Args:
-        - dir: path to the root directory containing the Parquet files.
+        - dir: the directory of the network.
 
     Returns:
-        - MultiplexSeries loaded from the directory. Its ``vertices`` are ``None`` if
-          there are no ``vertices.parquet`` files.
+        - ``MultiplexSeries``. Its ``vertices`` or ``relationtypes`` are ``None`` if there are no
+          files for them.
 
     Raises:
-        - FileNotFoundError: if the directory does not exist or contains no series.
+        - FileNotFoundError: if the directory does not exist, or contains no series.
+
+    Example:
+        >>> ms.save("my_network")
+        >>> opened = mp.read_multiplexseries("my_network")
+        >>> opened.periods()
+        [2020, 2021]
     """
     dir = Path(dir)
     if not dir.is_dir():
@@ -85,10 +94,11 @@ def read_multiplexseries(dir: Path | str) -> MultiplexSeries:
 
 def read_multiplex(dir: Path | str) -> Multiplex:
     """
-    Load a single multiplex from a directory, such as the result of ``Multiplex.save`` or
-    ``MultiplexSeries.collapse_to``, or one period of a multiplex series.
+    Open a saved network of one period, or without periods.
 
-    The expected directory structure is::
+    Use this for a network saved with ``Multiplex.save`` or ``MultiplexSeries.collapse_to``, or for one
+    period of a saved series. This does not load the edges: they stay on disk until you ask for a
+    result. The directory must have this structure::
 
         dir/
             edges/
@@ -97,21 +107,23 @@ def read_multiplex(dir: Path | str) -> Multiplex:
             vertices.parquet
             relationtype.csv
 
+    ``vertices.parquet`` and ``relationtype.csv`` are optional.
+
     Args:
-        - dir: path to the directory of the multiplex.
+        - dir: the directory of the network.
 
     Returns:
-        - Multiplex loaded from the directory. Its ``period`` is taken from the column
-          ``period``, and is ``None`` if there is no such column. ``vertices`` and
-          ``relationtypes`` are ``None`` if their files do not exist.
+        - ``Multiplex``. Its ``period`` comes from the column ``period``, and is ``None`` if there is no
+          such column. Its ``vertices`` or ``relationtypes`` are ``None`` if there is no file for them.
 
     Raises:
-        - FileNotFoundError: if the directory does not exist or contains no multiplex.
+        - FileNotFoundError: if the directory does not exist, or contains no multiplex.
 
-    Example::
-
-        m = mp.read_multiplex("my_network/2020")
-        print(m.layers())
+    Example:
+        >>> ms.save("my_network")
+        >>> opened = mp.read_multiplex("my_network/2021")
+        >>> opened.period
+        2021
     """
     dir = Path(dir)
     if not dir.is_dir():
@@ -247,40 +259,44 @@ def save_multiplex(
     vertices: ibis.Table,
     dir: Path | str,
     period: int | None,
-    existing_data_behavior="delete_matching",
+    existing_data_behavior: str = "delete_matching",
     overwrite: bool = False,
     relationtypes: ibis.Table | None = None,
     **kwargs,
 ) -> Tuple[ibis.Table, ibis.Table]:
     """
-    Save a single-period multiplex to disk following the muxpack directory structure.
-    The directory and all sub-directories are created if they do not exist.
-    Edges and vertices are not validated for consistency.
-    Ids, periods and relationtypes are saved as 32-bit integers.
+    Save tables as a network of one period. ``Multiplex.save`` is usually easier.
+
+    The tables are not checked: an edge can refer to a vertex that is not in ``vertices``.
 
     Args:
-        - edges: edge table to save.
-        - vertices: vertex table to save.
-        - dir: root path where the multiplex will be saved.
-        - period: period for this multiplex. If ``None``, all rows in ``edges`` are
-          written. Otherwise only the rows of this period are written, and a ``period``
-          column is added to tables that do not have one.
-        - existing_data_behavior: passed through to ``pyarrow.dataset.write_dataset``. It
-          has no effect on an existing network, use ``overwrite`` for that.
-        - overwrite: whether to replace a network that is already in ``dir``. Files that
-          are not part of a network are kept.
-        - relationtypes: optional table that describes the relationtypes, with columns
-          ``layer``, ``relationtype`` and ``label``. Relationtypes that are missing get a
-          default label.
-        - **kwargs: additional keyword arguments forwarded to ``pyarrow.dataset.write_dataset``.
+        - edges: table with the edges, see ``Multiplex``.
+        - vertices: table with the vertices.
+        - dir: the directory to save to. It is created if it does not exist.
+        - period: the period to save. Rows of other periods are skipped, and tables without a column
+          ``period`` get one. If ``None``, all rows are saved as they are.
+        - existing_data_behavior: option for ``pyarrow.dataset.write_dataset``. It has no effect on an
+          existing network, use ``overwrite`` for that.
+        - overwrite: whether to replace a network that is already in ``dir``. Files that do not belong
+          to the network are kept.
+        - relationtypes: table that explains the relationtypes, with the columns ``layer``,
+          ``relationtype`` and ``label``. Missing relationtypes get a label such as ``family_1``.
+        - **kwargs: other options for ``pyarrow.dataset.write_dataset``.
 
     Returns:
-        - Tuple of ``(edges, vertices)`` table objects pointing to the saved files.
+        - Tuple of ``(edges, vertices)``, with lazy tables that use the saved files.
 
     Raises:
         - FileExistsError: if ``dir`` contains a network and ``overwrite`` is ``False``.
-        - ValueError: if there are no edges to save, or if a number does not fit in a
-          32-bit integer.
+        - ValueError: if there are no edges to save, or if a number does not fit in a 32-bit integer.
+
+    Example:
+        >>> from muxpack.io import save_multiplex
+        >>> saved_edges, saved_vertices = save_multiplex(
+        ...     edges, vertices, "network_2020", period=2020
+        ... )
+        >>> saved_edges.count().execute()
+        6
     """
     dir = Path(dir)
 
@@ -310,36 +326,41 @@ def save_multiplexseries(
     vertices: ibis.Table,
     dir: Path | str,
     relationtypes: ibis.Table | None = None,
-    existing_data_behavior="delete_matching",
+    existing_data_behavior: str = "delete_matching",
     overwrite: bool = False,
     **kwargs,
 ) -> Tuple[ibis.Table, ibis.Table]:
     """
-    Save edges and vertices to disk following the muxpack directory structure.
-    The directory and all sub-directories are created if they do not exist.
-    Edges and vertices are not validated for consistency.
-    Ids, periods and relationtypes are saved as 32-bit integers.
+    Save tables as a network with several periods. ``MultiplexSeries.save`` is usually easier.
+
+    The tables are not checked: an edge can refer to a vertex that is not in ``vertices``.
 
     Args:
-        - edges: edge table to save.
-        - vertices: vertex table to save.
-        - dir: root path where the network will be saved.
-        - relationtypes: optional table that describes the relationtypes, with columns
-          ``layer``, ``relationtype`` and ``label``. Relationtypes that are missing get a
-          default label. The table is saved with every period.
-        - existing_data_behavior: passed through to ``pyarrow.dataset.write_dataset``. It
-          has no effect on an existing network, use ``overwrite`` for that.
-        - overwrite: whether to replace a network that is already in ``dir``, including
-          all its periods. Files that are not part of a network are kept.
-        - **kwargs: additional keyword arguments forwarded to ``pyarrow.dataset.write_dataset``.
+        - edges: table with the edges, see ``MultiplexSeries``.
+        - vertices: table with the vertices.
+        - dir: the directory to save to. It is created if it does not exist.
+        - relationtypes: table that explains the relationtypes, with the columns ``layer``,
+          ``relationtype`` and ``label``. Missing relationtypes get a label such as ``family_1``. The
+          table is saved with every period.
+        - existing_data_behavior: option for ``pyarrow.dataset.write_dataset``. It has no effect on an
+          existing network, use ``overwrite`` for that.
+        - overwrite: whether to replace a network that is already in ``dir``, with all its periods.
+          Files that do not belong to the network are kept.
+        - **kwargs: other options for ``pyarrow.dataset.write_dataset``.
 
     Returns:
-        - Tuple of ``(edges, vertices)`` table objects pointing to the saved files.
+        - Tuple of ``(edges, vertices)``, with lazy tables that use the saved files.
 
     Raises:
         - FileExistsError: if ``dir`` contains a network and ``overwrite`` is ``False``.
-        - ValueError: if there are no edges to save, or if a number does not fit in a
-          32-bit integer.
+        - ValueError: if there are no edges to save, or if a number does not fit in a 32-bit integer.
+
+    Example:
+        >>> saved_edges, saved_vertices = mp.save_multiplexseries(
+        ...     edges, vertices, "my_network", relationtypes=relationtypes
+        ... )
+        >>> saved_edges.count().execute()
+        10
     """
     dir = Path(dir)
 
@@ -379,19 +400,26 @@ def save_bipartite(
     overwrite: bool = False,
 ) -> None:
     """
-    Save a bipartite graph to disk as a Parquet file plus a JSON metadata file.
+    Save a table as a bipartite network. ``Bipartite.save`` is usually easier.
+
+    The edges are saved in ``edges.parquet``, and the names of the columns in ``metadata.json``.
 
     Args:
-        - edges: edge table to save.
-        - role_src: column name used for the source role.
-        - role_dst: column name used for the destination role.
-        - relationtype: column name used for the relation type.
-        - dir: path to the directory where the files will be saved.
-        - overwrite: whether to replace a bipartite graph that is already in ``dir``.
+        - edges: table with a row for each link between a source and a destination.
+        - role_src: name of the column with the source.
+        - role_dst: name of the column with the destination.
+        - relationtype: name of the column with the relationtype.
+        - dir: the directory to save to. It is created if it does not exist.
+        - overwrite: whether to replace a bipartite network that is already in ``dir``.
 
     Raises:
-        - FileExistsError: if ``dir`` contains ``edges.parquet`` or ``metadata.json`` and
+        - FileExistsError: if ``dir`` contains ``edges.parquet`` or ``metadata.json``, and
           ``overwrite`` is ``False``.
+
+    Example:
+        >>> from muxpack.io import save_bipartite
+        >>> pupils = ibis.memtable({"person": [1], "school": [70], "relationtype": [4]})
+        >>> save_bipartite(pupils, "person", "school", "relationtype", "pupils")
     """
     json_content = {
         "role_src": role_src,
@@ -406,13 +434,21 @@ def save_bipartite(
 
 def read_bipartite(dir: Path | str) -> Bipartite:
     """
-    Load a bipartite graph from disk.
+    Open a saved bipartite network.
 
     Args:
-        - dir: path to the directory containing ``edges.parquet`` and ``metadata.json``.
+        - dir: the directory of the network, with the files ``edges.parquet`` and
+          ``metadata.json``.
 
     Returns:
-        - BiPartite object with edges and metadata loaded from disk.
+        - ``Bipartite`` with a lazy table that uses the saved file.
+
+    Example:
+        >>> from muxpack.io import read_bipartite
+        >>> pupils = ibis.memtable({"person": [1], "school": [70], "relationtype": [4]})
+        >>> mp.Bipartite(pupils, role_src="person", role_dst="school").save("pupils")
+        >>> read_bipartite("pupils").role_dst
+        'school'
     """
     dir = Path(dir)
     edges = ibis.read_parquet(dir / "edges.parquet")

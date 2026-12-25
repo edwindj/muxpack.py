@@ -1,13 +1,8 @@
 Usage
 =====
 
-Muxpack is designed to work with large multiplex networks that do not fit in
-memory. The main classes work on an ``edgelist`` representation of the network
-and provide methods for creating, filtering, and analyzing multiplex networks.
-Data is kept on disk and only the necessary parts are loaded into memory.
-It also provides a idiomatic directory structure for storing multiplex networks on disk, which is used by the
-:func:`muxpack.read_multiplexseries` function to load a multiplex series from disk.
-See https://codeberg.org/CBS-Networktools/muxpack.py
+This page shows how to do common tasks. The terms, such as layer and period, are explained in
+:doc:`concepts`. The source code is at https://codeberg.org/CBS-Networktools/muxpack.py.
 
 Example data
 ------------
@@ -19,8 +14,8 @@ Example data
    the ``rinpersoon`` and ``rinpersoons`` columns, are made up. Use it to try out the
    package, not to draw conclusions about a real population.
 
-Basic Examples
---------------
+Common tasks
+------------
 
 Read a ``MultiplexSeries``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -28,9 +23,7 @@ Read a ``MultiplexSeries``
 Use :func:`muxpack.read_multiplexseries` to load a multiplex series from a
 directory. The directory is expected to contain a folder for each period with
 ``edges/**/*.parquet`` files, and optional ``vertices.parquet`` and ``relationtype.csv``
-files. This is the `MuxPack format
-<https://codeberg.org/CBS-Networktools/MuxPack-Network-Data-Format>`_, which the R package
-uses as well.
+files, see :ref:`files-on-disk`.
 
 .. code-block:: python
 
@@ -92,7 +85,7 @@ You can also iterate all available multiplexes:
 .. code-block:: python
 
 	for period, m in ms.multiplexes():
-		 print(period, m)
+		 print(period, m.layers())
 
 
 Convert to matrices
@@ -139,7 +132,8 @@ There are two conversions, for a ``Multiplex`` as well as a ``MultiplexSeries``:
 
 	g = ms.get_multiplex(2020).to_typed_networkx()
 
-	for src, dst, attributes in g.edges(data=True):
+	# the edges of one vertex
+	for src, dst, attributes in g.edges(849900, data=True):
 		 print(src, dst, attributes["layer"], attributes["relationtype"])
 
 NetworkX keeps the whole graph in memory. Filter a large network first.
@@ -179,12 +173,41 @@ A single ``Multiplex``, for example the result of
 	ms.collapse_to("collapsed_network")
 	m = mp.read_multiplex("collapsed_network")
 
-Ids, periods and relationtypes are saved as 32-bit integers, because the MuxPack format
-requires this. Saving gives an error if a number is larger than 2,147,483,647. In that
-case, give the vertices new, smaller ids first.
+Saving gives an error if an id, period or relationtype is larger than 2,147,483,647, because
+the MuxPack format does not support larger numbers. In that case, give the vertices new,
+smaller ids first.
 
 To add one period to a saved series, save it to a directory with the name of the period:
 
 .. code-block:: python
 
-	m2022.save("my_network/2022")
+	all_periods = mp.read_multiplexseries("example/data")
+	all_periods.get_multiplex(2021).save("my_network/2021")
+
+	print(mp.read_multiplexseries("my_network").periods())
+
+
+Link persons who share something
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Data often describes links between persons and something else, such as schools. Use
+:class:`muxpack.Bipartite` to link the persons who share a school:
+
+.. code-block:: python
+
+	import ibis
+
+	pupils = ibis.memtable(
+	    {
+	        "person": [1, 2, 3],
+	        "school": [70, 70, 80],
+	        "relationtype": [4, 4, 4],
+	    }
+	)
+	bp = mp.Bipartite(pupils, role_src="person", role_dst="school")
+	edges = bp.project_to_src().mutate(layer=ibis.literal("school"))
+
+	m = mp.Multiplex(edges)
+	print(m.edges.to_pandas())
+
+Note that large groups give many edges: a school with 1,000 persons gives 999,000 edges.
