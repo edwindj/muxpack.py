@@ -1,6 +1,7 @@
-from muxpack import MultiplexSeries
+"""Readers for networks that are described by a muxpack JSON file."""
+
+from .multiplexseries import MultiplexSeries
 from .multiplex import Multiplex
-from cmath import log
 import ibis
 
 from pathlib import Path
@@ -9,13 +10,27 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-def extract_muxpack_json(path: str | Path) -> tuple[str, list[str] | None, str]:
-    logger.info("Loading file paths from {path}...")
-    
+
+def extract_muxpack_json(path: str | Path) -> tuple[str, list[str], str]:
+    """
+    Read the file locations from a muxpack JSON file.
+
+    Args:
+        - path: path to the muxpack JSON file.
+
+    Returns:
+        - Tuple with the path of the vertices, a list with a path pattern for each layer,
+          and the path of the relationtypes.
+
+    Raises:
+        - ValueError: if the file has another type, or does not list any layers.
+    """
+    logger.info(f"Loading file paths from {path}...")
+
     path = Path(path)
     with open(path, "r", encoding="utf-8") as f:
         data = json.load(f)
-    
+
     if not data["type"] == "muxpack":
         raise ValueError(f"Invalid multiplex JSON type: {data['type']}")
 
@@ -24,11 +39,13 @@ def extract_muxpack_json(path: str | Path) -> tuple[str, list[str] | None, str]:
 
     logger.info("Loading edges...")
     layers = data["layers"]
-    if layers is not None:
-        layers = [f"{dir / layer['path']}/*.parquet" for layer in layers]
-    
+    if not layers:
+        raise ValueError(f"No layers found in '{path}'")
+    layers = [f"{dir / layer['path']}/*.parquet" for layer in layers]
+
     relationtypes = f"{dir / data['relationtype']}"
     return vertices, layers, relationtypes
+
 
 def read_muxpack_json(path: str | Path, period: int | None = None):
     """
@@ -40,32 +57,27 @@ def read_muxpack_json(path: str | Path, period: int | None = None):
 
     Returns:
         A Multiplex object containing the loaded data.
+
+    Raises:
+        ValueError: If the file has another type, or does not list any layers.
     """
-    vertices, layers, relationtypes = extract_muxpack_json(path)
+    vertices, layers, _relationtypes = extract_muxpack_json(path)
 
     con = ibis.duckdb.connect()
-    logger.info("Loading edges...{layers}", extra={"layers": layers})
+    logger.info(f"Loading edges from {layers}...")
     edges = con.read_parquet(layers, table_name="edges")
 
     logger.info("Loading vertices")
-    try:
-        vertices = ibis.read_parquet(f"{vertices}", table_name="vertices")
-    except Exception as e:
-        logger.info(f"No vertices found: {e}")
+    if Path(vertices).exists():
+        vertices = con.read_parquet(vertices, table_name="vertices")
+    else:
+        logger.info(f"No vertices found at {vertices}")
         vertices = None
 
-    logger.info("Loading relationtypes from {relationtypes}", extra={"relationtypes": relationtypes})
-    relationtypes = ibis.read_csv(relationtypes, table_name="relationtypes")
-
-    # # if layers is not None:
-    #     layers = {layer: dir / f"{layer}/edges/**/*.parquet" for layer in layers}
-    # print({"dir": dir, "data": data, "vertices": vertices, "edges": edges, "relationtypes": relationtypes})
-    m = Multiplex(
-        edges=edges,
-        vertices=vertices,
-        period=period
-    )
+    # TODO relationtypes are not used yet, because Multiplex cannot store them
+    m = Multiplex(edges=edges, vertices=vertices, period=period)
     return m
+
 
 def read_muxpackseries_json(path: str | Path, periods: list[int] | None = None):
     """
@@ -78,38 +90,42 @@ def read_muxpackseries_json(path: str | Path, periods: list[int] | None = None):
 
     Returns:
         A MultiplexSeries object containing the loaded data.
+
+    Raises:
+        ValueError: If the file has another type, or if there are no matching periods.
     """
     path = Path(path)
     dir = path.parent
     with open(path, "r", encoding="utf-8") as f:
         data = json.load(f)
-    
+
     if not data["type"] == "muxpackseries":
         raise ValueError(f"Invalid multiplex series JSON type: {data['type']}")
 
     lperiods = data["periods"] if "periods" in data else []
-    
-    lvertices:list[str] = []
+
+    lvertices: list[str] = []
     ledges: list[str] = []
     lrelationtypes: list[str] = []
     for period in lperiods:
-        p = period['period']
+        p = period["period"]
         if periods is not None and p not in periods:
             continue
         ppath = f"{dir / period['path'] / 'muxpack.json'}"
-        # print(ppath)
         v, e, r = extract_muxpack_json(ppath)
         lvertices.append(v)
         ledges.extend(e)
         lrelationtypes.append(r)
 
-    # print({"vertices": lvertices, "edges": ledges, "relationtype": lrelationtypes})
+    if len(ledges) == 0:
+        raise ValueError(f"No periods found in '{path}' for periods={periods}")
+
     con = ibis.duckdb.connect()
 
-    logger.info("Loading vertices...{vertices}", extra={"vertices": lvertices})
+    logger.info(f"Loading vertices from {lvertices}...")
     vertices = con.read_parquet(lvertices, table_name="vertices")
 
-    logger.info("Loading edges...{edges}", extra={"edges": ledges})
+    logger.info(f"Loading edges from {ledges}...")
     edges = con.read_parquet(ledges, table_name="edges")
 
     relationtypes = con.read_csv(lrelationtypes, table_name="relationtypes").distinct()

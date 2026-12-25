@@ -9,6 +9,12 @@ import ibis
 from .check import check_edges, check_vertices
 from pathlib import Path
 from . import io
+from .to_csr_matrix import (
+    idx_to_csr_matrix,
+    resolve_weight,
+    to_row_col_idx,
+    vertex_ids_from_edges,
+)
 import logging
 from scipy.sparse import csr_matrix
 import networkx as nx
@@ -29,19 +35,23 @@ class Multiplex:
     edges: ibis.Table
 
     #: The vertices of the multiplex. This is a table with a column "id" and optional additional columns.
-    vertices: ibis.Table
+    vertices: ibis.Table | None
 
     period: int | None
 
     def __init__(
-        self, edges: ibis.Table, vertices: ibis.Table = None, period: int | None = None
+        self,
+        edges: ibis.Table,
+        vertices: ibis.Table | None = None,
+        period: int | None = None,
     ) -> None:
         """
         Initialize a multiplex with the given edges and vertices tables.
 
         Args:
             - edges: table with columns ``src``, ``dst``, ``layer``, and ``relationtype``.
-            - vertices: table with column ``id`` and optional additional columns.
+            - vertices: table with column ``id`` and optional additional columns. If
+              ``None``, conversions derive the vertices from the edges.
             - period: the period this multiplex belongs to, or ``None`` if not applicable.
 
         Raises:
@@ -56,8 +66,15 @@ class Multiplex:
 
         self.period = period
         self.edges = edges
-        # TODO derive vertices from edges if not provided
         self.vertices = vertices
+
+    def _vertices_or_derived(self) -> ibis.Table:
+        """
+        Return the vertices table, or derive the vertices from the edges without one.
+        """
+        if self.vertices is None:
+            return vertex_ids_from_edges(self.edges)
+        return self.vertices
 
     def layers(self) -> list[str]:
         """
@@ -75,74 +92,71 @@ class Multiplex:
         This is useful when the vertices table was not provided at initialization.
         ``self.vertices`` is updated in place.
         """
-        src = self.edges.select(id="src").distinct()
-        dst = self.edges.select(id="dst").distinct()
-
-        V = src.union(dst, distinct=True).to_pyarrow()
-        self.vertices = ibis.memtable(V)
+        self.vertices = ibis.memtable(vertex_ids_from_edges(self.edges).to_pyarrow())
 
     def to_csr_matrix(
-        self, use_weight: bool | str | ibis.Value = False
+        self, use_weight: bool | str | ibis.Value | ibis.Deferred = False
     ) -> csr_matrix:
         """
         Transform the multiplex into a sparse matrix, collapsing all layers into one.
         To keep layers separate, use ``to_csr_matrices`` instead.
 
         Args:
-            - use_weight: optional column in the edges table to use as weights for the adjacency matrix. If False, the adjacency matrix will be unweighted (boolean).
-            if True, the method will look for a column named "weight" in the edges table. If a string is provided, it will be used as the name of the weight column.
-              If not provided, the adjacency matrix will be unweighted (boolean).
+            - use_weight: what to use as matrix values. ``False`` gives a boolean matrix,
+              ``True`` uses the column ``weight``. It can also be the name of another
+              column, or an ibis expression. Weights of edges between the same two
+              vertices are summed.
 
         Returns:
-            - Sparse boolean matrix of shape ``(n_vertices, n_vertices)``.
+            - Sparse matrix of shape ``(n_vertices, n_vertices)``: boolean, or
+              ``float64`` if weights are used.
+
+        Raises:
+            - ValueError: if the weight column does not exist.
         """
-        from .to_csr_matrix import to_row_col_idx, idx_to_csr_matrix
+        E = resolve_weight(self.edges, use_weight)
+        V = self._vertices_or_derived()
+        weighted = use_weight is not False
 
-        E = self.edges
-        V = self.vertices
+        if "weight" in E.columns and not weighted:
+            logger.warning(
+                "Weight column 'weight' found in edges table, but use_weight is False. Ignoring weight column."
+            )
 
-        if use_weight is True:
-            weight = "weight"
-        elif isinstance(use_weight, str):
-            E[["weight"]] = E[[use_weight]]
-        elif isinstance(use_weight, ibis.Value):
-            weight = "weight"
-            E = E.mutate(weight=weight)
-        else:
-            if ("weight" in E.columns) and (use_weight is False):
-                logger.warning(
-                    "Weight column 'weight' found in edges table, but use_weight is False. Ignoring weight column."
-                )
-                E = E.drop(["weight"], errors="ignore")
-
-        if (use_weight is not False) and (weight not in E.columns):
-            raise ValueError(f"Weight column '{weight}' not found in edges table")
-
-        idx = to_row_col_idx(E, V)
-        M = idx_to_csr_matrix(idx, V)
+        idx = to_row_col_idx(E, V, use_weight=weighted)
+        M = idx_to_csr_matrix(idx, V, use_weight=weighted)
         return M
 
-    def to_csr_matrices(self, layers: list[str] | None = None) -> dict[str, csr_matrix]:
+    def to_csr_matrices(
+        self,
+        layers: list[str] | None = None,
+        use_weight: bool | str | ibis.Value | ibis.Deferred = False,
+    ) -> dict[str, csr_matrix]:
         """
         Transform the multiplex into a dictionary of sparse matrices, one per layer.
 
         Args:
             - layers: optional list of layer names to include. If None, all layers are included.
+            - use_weight: what to use as matrix values, see ``to_csr_matrix``.
 
         Returns:
-            - Dictionary mapping layer name to a sparse boolean matrix of shape ``(n_vertices, n_vertices)``.
-        """
-        from .to_csr_matrix import to_row_col_idx, idx_to_csr_matrix
+            - Dictionary mapping layer name to a sparse matrix of shape
+              ``(n_vertices, n_vertices)``: boolean, or ``float64`` if weights are used.
 
+        Raises:
+            - ValueError: if the weight column does not exist.
+        """
         # Maybe turn this into a Iterator instead of a dict, to avoid loading all matrices into memory at once.
+
+        E = resolve_weight(self.edges, use_weight)
+        V = self._vertices_or_derived()
+        weighted = use_weight is not False
 
         layers = self.layers() if layers is None else layers
         matrices = {}
         for layer in layers:
-            idx = to_row_col_idx(
-                self.edges.filter(self.edges.layer == layer), self.vertices
-            )
-            M = idx_to_csr_matrix(idx, self.vertices)
+            idx = to_row_col_idx(E.filter(E.layer == layer), V, use_weight=weighted)
+            M = idx_to_csr_matrix(idx, V, use_weight=weighted)
             matrices[layer] = M
         return matrices
 
@@ -175,7 +189,7 @@ class Multiplex:
         """
         from .networkx import to_MultiDiGraph
 
-        return to_MultiDiGraph(self.edges, self.vertices)
+        return to_MultiDiGraph(self.edges, self._vertices_or_derived())
 
     def save(self, dir: Path | str, **kw_args) -> None:
         """

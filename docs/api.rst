@@ -43,6 +43,8 @@ Input / Output
 
 .. autofunction:: muxpack.read_multiplexseries
 .. autofunction:: muxpack.save_multiplexseries
+.. autofunction:: muxpack.read_muxpack_json
+.. autofunction:: muxpack.read_muxpackseries_json
 .. autofunction:: muxpack.io.read_multiplexseries
 .. autofunction:: muxpack.io.save_multiplex
 .. autofunction:: muxpack.io.save_multiplexseries

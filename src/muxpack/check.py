@@ -81,7 +81,8 @@ def check_column_type(
     Args:
         - t: the table to check.
         - expected_types: dictionary mapping column names to expected type strings
-          (e.g., ``"integer"``, ``"string"``).
+          (``"integer"``, ``"string"``, ``"numeric"`` or a specific ibis type such
+          as ``"int32"``).
         - optional: accept that the column does not exist.
 
     Returns:
@@ -98,12 +99,17 @@ def check_column_type(
 
         col = t[column]
         coltype = col.type()
-        if expected_type == "integer" and coltype.is_integer():
-            continue
-        if expected_type == "string" and coltype.is_string():
-            continue
-        # most specific check, if the expected type is exactly the same as the column type, then it's valid
-        if dtype(expected_type) == coltype:
+        # these names stand for a group of types, and are not ibis types themselves
+        if expected_type == "integer":
+            valid = coltype.is_integer()
+        elif expected_type == "string":
+            valid = coltype.is_string()
+        elif expected_type == "numeric":
+            valid = coltype.is_numeric()
+        else:
+            valid = dtype(expected_type) == coltype
+
+        if valid:
             continue
 
         logger.warning(

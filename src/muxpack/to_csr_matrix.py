@@ -1,14 +1,60 @@
 """Sparse matrix conversion utilities for multiplex edge tables."""
 
-from ibis import row_number, Table, _
 import ibis
+from ibis import row_number, Table, _
 from scipy.sparse import csr_matrix
 from typing import Tuple, Iterator
 
 import logging
 
 logger = logging.getLogger(__name__)
-# from collections.abc import Iterator
+
+
+def vertex_ids_from_edges(edges: Table) -> Table:
+    """
+    Derive the vertex ids from an edge list.
+
+    Args:
+        - edges: table with ``src`` and ``dst`` columns.
+
+    Returns:
+        - Table with a column ``id`` that contains each vertex once, sorted by ``id``.
+    """
+    src = edges.select(id="src")
+    dst = edges.select(id="dst")
+    return src.union(dst, distinct=True).order_by("id")
+
+
+def resolve_weight(
+    edges: Table, use_weight: bool | str | ibis.Value | ibis.Deferred
+) -> Table:
+    """
+    Make sure that the weights to use are in a column named ``weight``.
+
+    Args:
+        - edges: the edges table.
+        - use_weight: ``False`` for no weights, ``True`` for the column ``weight``, the
+          name of another column, or an ibis expression.
+
+    Returns:
+        - The edges table, with the requested weights in the column ``weight``. The
+          table is unchanged if ``use_weight`` is ``False``.
+
+    Raises:
+        - ValueError: if the weight column does not exist.
+    """
+    if use_weight is False:
+        return edges
+
+    if use_weight is True:
+        use_weight = "weight"
+
+    if isinstance(use_weight, str):
+        if use_weight not in edges.columns:
+            raise ValueError(f"Weight column '{use_weight}' not found in edges table")
+        use_weight = edges[use_weight]
+
+    return edges.mutate(weight=use_weight)
 
 
 def to_row_col_idx(edges: Table, vertices: Table, use_weight: bool = False) -> Table:
@@ -19,11 +65,13 @@ def to_row_col_idx(edges: Table, vertices: Table, use_weight: bool = False) -> T
         - edges: table with ``src`` and ``dst`` columns.
         - vertices: table with an ``id`` column; edges not referencing a vertex in this
           table are filtered out.
+        - use_weight: if True, add a column ``weight`` with the sum of the weights of
+          all edges between the same two vertices.
 
     Returns:
         - Table with columns ``data``, ``row``, and ``col`` containing the boolean edge
           indicator and the row/column indices corresponding to vertex positions in
-          ``vertices``. Can be passed directly to ``idx_to_csr_matrix``.
+          ``vertices``, and optionally ``weight``. Can be passed directly to ``idx_to_csr_matrix``.
     """
     v = vertices.select("id").mutate(idx=row_number())
     row = v.select(src="id", row="idx")
@@ -31,7 +79,8 @@ def to_row_col_idx(edges: Table, vertices: Table, use_weight: bool = False) -> T
 
     if use_weight:
         idx_edges = (
-            edges.aggregate(weight=_.weight.sum(), by=["src", "dst"])
+            # float64, because scipy does not support decimals
+            edges.aggregate(weight=_.weight.sum().cast("float64"), by=["src", "dst"])
             .inner_join(row, "src")
             .inner_join(col, "dst")
             .mutate(data=True)
@@ -64,6 +113,8 @@ def idx_to_csr_matrix(
         - idx: table with columns ``data``, ``row``, and ``col``, as produced by
           ``to_row_col_idx``.
         - vertices: table with an ``id`` column; its row count determines the matrix size.
+        - use_weight: if True, use the column ``weight`` of ``idx`` as matrix values.
+          Otherwise the matrix is boolean.
 
     Returns:
         - Square CSR sparse matrix of shape ``(n_vertices, n_vertices)``.
@@ -74,26 +125,38 @@ def idx_to_csr_matrix(
 
     n = vertices.count().execute()
     logger.debug(f"Number of vertices: {n}")
-    M = csr_matrix((coo["data"], (coo["row"], coo["col"])), shape=(n, n))
+    values = coo["weight"] if use_weight else coo["data"]
+    M = csr_matrix((values, (coo["row"], coo["col"])), shape=(n, n))
     return M
 
 
-def to_csr_matrix(edges: Table, vertices: Table) -> csr_matrix:
+def to_csr_matrix(
+    edges: Table,
+    vertices: Table,
+    use_weight: bool | str | ibis.Value | ibis.Deferred = False,
+) -> csr_matrix:
     """
     Transform an edge list into a sparse matrix (csr_matrix).
+    Rows and columns are in ascending order of vertex ``id``.
 
     Args:
         - edges: table with ``src`` and ``dst`` columns.
         - vertices: table with an ``id`` column; edges are filtered to vertices present
           in this table.
+        - use_weight: ``False`` for a boolean matrix, ``True`` to use the column
+          ``weight``, or the name of another column or an ibis expression. Weights of
+          edges between the same two vertices are summed.
 
     Returns:
         - Square CSR sparse matrix of shape ``(n_vertices, n_vertices)``.
     """
     # vertices may contain multiple periods
-    vertices = vertices[["id"]].distinct()
-    edges_row_col = to_row_col_idx(edges, vertices=vertices)
-    M = idx_to_csr_matrix(edges_row_col, vertices=vertices)
+    # sorting is needed because distinct returns the ids in an arbitrary order
+    vertices = vertices[["id"]].distinct().order_by("id")
+    weighted = use_weight is not False
+    edges = resolve_weight(edges, use_weight)
+    edges_row_col = to_row_col_idx(edges, vertices=vertices, use_weight=weighted)
+    M = idx_to_csr_matrix(edges_row_col, vertices=vertices, use_weight=weighted)
     return M
 
 
@@ -122,22 +185,3 @@ def to_period_csr_matrix(
         V_y = vertices
 
         yield to_csr_matrix(E_y, V_y), period
-
-
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.DEBUG)
-    import pandas as pd
-
-    edges = pd.DataFrame({"src": [100, 100], "dst": [300, 200]})
-    vertices = pd.DataFrame({"id": [100, 200, 300]})
-
-    E = ibis.memtable(edges)
-    V = ibis.memtable(vertices)
-
-    V1 = V.filter(V.id < 250)
-    idx = to_row_col_idx(E, V1)
-    M1 = idx_to_csr_matrix(idx, V1)
-    print(f"M1 = {M1}")
-
-    M = to_csr_matrix(E, V)
-    print(M)

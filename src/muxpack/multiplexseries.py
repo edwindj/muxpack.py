@@ -7,7 +7,8 @@ and exposes filtering, per-period access, collapsing, and persistence helpers.
 import ibis
 from ibis import _
 
-from muxpack.networkx import to_MultiDiGraph
+from .networkx import to_MultiDiGraph
+from .to_csr_matrix import resolve_weight, to_csr_matrix, vertex_ids_from_edges
 
 from .check import check_edges, check_vertices
 from pathlib import Path
@@ -32,16 +33,13 @@ class MultiplexSeries:
     #: The vertices of the multiplex. This is a table with a column "id","period" and optional additional columns.
     vertices: ibis.Table | None
 
-    #
-    vertex_ids: ibis.Table
-
     relationtypes: ibis.Table | None
 
     def __init__(
         self,
         edges: ibis.Table,
-        vertices: ibis.Table = None,
-        relationtypes: ibis.Table = None,
+        vertices: ibis.Table | None = None,
+        relationtypes: ibis.Table | None = None,
     ) -> None:
         """
         Initialize a multiplex series with the given edges and vertices tables.
@@ -64,13 +62,22 @@ class MultiplexSeries:
             raise ValueError("Invalid vertices table")
 
         self.edges = edges
-        # TODO derive vertices from edges if not provided
         self.vertices = vertices
         self.relationtypes = relationtypes
 
-        if vertices is not None:
-            logger.info("Vertices table provided, using it as is.")
-            self.vertex_ids = vertices[["id"]].distinct()
+    @property
+    def vertex_ids(self) -> ibis.Table:
+        """
+        The ids of all vertices in the series, over all periods.
+        They come from ``vertices``, or from the edges if there is no vertices table.
+        The order is that of the rows and columns of the matrices.
+
+        Returns:
+            - Table with a column ``id`` that contains each vertex once, sorted by ``id``.
+        """
+        if self.vertices is None:
+            return vertex_ids_from_edges(self.edges)
+        return self.vertices.select("id").distinct().order_by("id")
 
     def periods(self) -> list[int]:
         """
@@ -96,24 +103,34 @@ class MultiplexSeries:
         return layers
 
     def to_csr_matrices(
-        self, periods: list[int] | None = None
+        self,
+        periods: list[int] | None = None,
+        use_weight: bool | str | ibis.Value | ibis.Deferred = False,
     ) -> Iterator[Tuple[csr_matrix, int]]:
         """
         Generate a sparse matrix for each period. The indices of the matrix correspond to
-        the rownumber the ``vertex_ids`` table.
+        the row number in the ``vertex_ids`` table, and are the same for all periods.
 
         Args:
-            - periods: list of periods to generate matrices for. If empty, all periods
+            - periods: list of periods to generate matrices for. If ``None``, all periods
               present in ``edges`` are used.
+            - use_weight: what to use as matrix values, see ``Multiplex.to_csr_matrix``.
+
+        Yields:
+            - Tuple of ``(csr_matrix, period)``, one per period.
+
+        Raises:
+            - ValueError: if the weight column does not exist.
         """
-        from .to_csr_matrix import to_csr_matrix
+        E = resolve_weight(self.edges, use_weight)
+        weighted = use_weight is not False
 
         if periods is None:
             periods = self.periods()
 
         for period in periods:
-            E_y = self.edges.filter(_.period == period)
-            yield to_csr_matrix(E_y, self.vertex_ids), period
+            E_y = E.filter(_.period == period)
+            yield to_csr_matrix(E_y, self.vertex_ids, use_weight=weighted), period
 
     def to_networkx(
         self, periods: list[int] | None = None
@@ -136,15 +153,13 @@ class MultiplexSeries:
         """
         Update the vertices table by deriving it from the edges table.
         This is useful when the vertices table was not provided at initialization.
-        Both ``self.vertices`` and ``self.vertex_ids`` are updated in place.
+        ``self.vertices`` is updated in place.
         """
         src = self.edges.select(id="src", period="period").distinct()
         dst = self.edges.select(id="dst", period="period").distinct()
 
         V = src.union(dst, distinct=True)
-        V_all = V.select(V.id)
         self.vertices = ibis.memtable(V.to_pyarrow())
-        self.vertex_ids = ibis.memtable(V_all.to_pyarrow())
 
     def update_relationtypes(self) -> None:
         """
@@ -198,10 +213,10 @@ class MultiplexSeries:
 
     def add_filter(
         self,
-        periods: list[int] = None,
-        layers: dict[str, list[int] | None] = None,
-        src: list[int] = None,
-        dst: list[int] = None,
+        periods: list[int] | None = None,
+        layers: dict[str, list[int] | None] | None = None,
+        src: list[int] | None = None,
+        dst: list[int] | None = None,
     ) -> None:
         """
         Apply a filter to the multiplex series in place.
@@ -214,7 +229,8 @@ class MultiplexSeries:
 
         Args:
             - periods: list of periods to keep.
-            - layers: dict of {layer:[relationtype]} to keep. Use ``None`` for the list of relationtypes to keep all relationtypes for that layer.
+            - layers: dict of {layer:[relationtype]} to keep. Use ``None`` or an empty list
+              to keep all relationtypes for that layer.
             - src: list of source vertex ids (ego) to keep.
             - dst: list of destination vertex ids (alters) to keep.
         """
@@ -235,14 +251,11 @@ class MultiplexSeries:
                 if layer not in sl:
                     raise ValueError(f"Layer '{layer}' not found in multiplex series")
                 e = _.layer == layer
-                if relationtypes is not None:
+                if relationtypes is not None and len(relationtypes) > 0:
                     e = ibis.and_(e, _.relationtype.isin(relationtypes))
                 rt.append(e)
 
-            if len(rt) > 1:
-                flt.append(ibis.or_(rt))
-            elif len(rt) == 1:
-                flt.append(e)
+            flt.append(ibis.or_(*rt))
 
         if src is not None and len(src) > 0:
             vid = ibis.memtable({"id": src})
